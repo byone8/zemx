@@ -6,7 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZEMX</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- 버전 고정: @latest 는 아이콘 이름 변경 등으로 갑자기 깨질 수 있음 -->
+    <script src="https://unpkg.com/lucide@1.61.0/dist/umd/lucide.min.js"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -206,6 +207,69 @@
             box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
         }
 
+        /* 검색 조건이 바뀌었는데 아직 적용 안 됐을 때 검색 버튼 깜빡임 */
+        .search-pending {
+            animation: pendingPulse 1.4s ease-in-out infinite;
+            border-color: rgb(239 68 68 / 0.8) !important;
+        }
+
+        @keyframes pendingPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0.55); }
+            50% { box-shadow: 0 0 0 6px rgb(239 68 68 / 0); }
+        }
+
+        /* Settings Switch (Show X toggles) */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 52px;
+            height: 30px;
+            flex-shrink: 0;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .switch .slider {
+            position: absolute;
+            inset: 0;
+            cursor: pointer;
+            border-radius: 9999px;
+            background-color: #1c1c1e;
+            border: 1px solid #52525b;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+
+        .switch .slider::before {
+            content: "";
+            position: absolute;
+            height: 22px;
+            width: 22px;
+            left: 3px;
+            top: 3px;
+            border-radius: 50%;
+            background-color: #d9d9d9;
+            transition: transform 0.2s;
+        }
+
+        .switch input:checked+.slider {
+            background-color: #dc2626;
+            border-color: #dc2626;
+        }
+
+        .switch input:checked+.slider::before {
+            transform: translateX(22px);
+            background-color: #fff;
+        }
+
+        .switch input:focus-visible+.slider {
+            outline: 2px solid #a1a1aa;
+            outline-offset: 2px;
+        }
+
         /* Force Dark Autocomplete Background to match Body (Zinc-950/Black) for Transparent feel */
         input:-webkit-autofill,
         input:-webkit-autofill:hover,
@@ -228,7 +292,7 @@
 
             <!-- Top Row: Logo & Search -->
             <div class="flex flex-col md:flex-row items-center justify-between gap-6 mb-1">
-                <a href="#" onclick="event.preventDefault(); fetchTrendingVideos('KR');"
+                <a href="#" onclick="event.preventDefault(); fetchTrendingVideos(getModeTrendingRegion());"
                     class="flex items-center space-x-2.5 min-w-max group">
                     <img src="https://i.imgur.com/YwBNNLd.png"
                         class="h-8 w-auto opacity-80 group-hover:opacity-50 transition-opacity" alt="ZEMX Logo">
@@ -244,7 +308,7 @@
                             class="flex h-10 w-full rounded-md border border-zinc-700 bg-transparent px-3 py-2 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-zinc-600 focus-visible:outline-none focus:bg-transparent focus-visible:bg-transparent focus:ring-1 focus:ring-zinc-600 disabled:cursor-not-allowed disabled:opacity-50 text-white">
                     </div>
                     <!-- Search Button (Icon Only, Matches Settings Button Style) -->
-                    <button onclick="searchVideos()"
+                    <button id="searchBtn" onclick="searchVideos()" title="검색"
                         class="inline-flex h-10 w-10 items-center justify-center rounded-md border border-red-900/50 bg-red-950/30 text-red-500 shadow-sm transition-colors hover:bg-red-900/50 hover:text-red-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-900 disabled:pointer-events-none disabled:opacity-50">
                         <i data-lucide="search" class="h-5 w-5"></i>
                     </button>
@@ -261,6 +325,13 @@
                             <span class="text-sm font-bold">E</span>
                         </button>
                     </div>
+                    <!-- Settings Button (Content Filters) -->
+                    <button onclick="openSettings()" title="콘텐츠 필터 설정"
+                        class="relative inline-flex h-10 w-10 items-center justify-center rounded-md border border-zinc-700 bg-zinc-800 text-zinc-400 shadow-sm transition-colors hover:bg-zinc-700 hover:text-white focus:outline-none">
+                        <i data-lucide="settings" class="h-5 w-5"></i>
+                        <span id="filterBadge"
+                            class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-[18px] text-center"></span>
+                    </button>
 
                 </div>
             </div>
@@ -268,6 +339,35 @@
             <!-- Bottom Row: Filters -->
             <div class="flex flex-wrap items-center gap-3">
                 <!-- Removed 'Filter' text as requested -->
+
+                <!-- Region Mode (전체 / 한국 / 글로벌) — 아이콘만 표시 -->
+                <div class="toggle-group" id="regionFilterGroup">
+                    <button class="toggle-item active" data-value="all" title="전체" aria-label="전체">
+                        <i data-lucide="layers" class="h-4 w-4"></i>
+                    </button>
+                    <button class="toggle-item" data-value="KR" title="한국" aria-label="한국">
+                        <svg viewBox="0 0 30 20" class="h-3.5 w-auto rounded-[2px]" aria-hidden="true">
+                            <rect width="30" height="20" fill="#fff" />
+                            <g transform="rotate(33.69 15 10)">
+                                <path d="M10 10a5 5 0 0 1 10 0z" fill="#cd2e3a" />
+                                <path d="M10 10a5 5 0 0 0 10 0z" fill="#0047a0" />
+                                <circle cx="12.5" cy="10" r="2.5" fill="#cd2e3a" />
+                                <circle cx="17.5" cy="10" r="2.5" fill="#0047a0" />
+                            </g>
+                            <g fill="#000">
+                                <g transform="translate(6.2 4.1) rotate(-56.31)"><rect x="-2" y="-1.7" width="4" height="0.8" /><rect x="-2" y="-0.4" width="4" height="0.8" /><rect x="-2" y="0.9" width="4" height="0.8" /></g>
+                                <g transform="translate(23.8 15.9) rotate(-56.31)"><rect x="-2" y="-1.7" width="4" height="0.8" /><rect x="-2" y="-0.4" width="4" height="0.8" /><rect x="-2" y="0.9" width="4" height="0.8" /></g>
+                                <g transform="translate(23.8 4.1) rotate(56.31)"><rect x="-2" y="-1.7" width="4" height="0.8" /><rect x="-2" y="-0.4" width="4" height="0.8" /><rect x="-2" y="0.9" width="4" height="0.8" /></g>
+                                <g transform="translate(6.2 15.9) rotate(56.31)"><rect x="-2" y="-1.7" width="4" height="0.8" /><rect x="-2" y="-0.4" width="4" height="0.8" /><rect x="-2" y="0.9" width="4" height="0.8" /></g>
+                            </g>
+                        </svg>
+                    </button>
+                    <button class="toggle-item" data-value="GLOBAL" title="글로벌 (해외)" aria-label="글로벌">
+                        <i data-lucide="globe" class="h-4 w-4"></i>
+                    </button>
+                </div>
+
+                <div class="w-px h-6 bg-border mx-2 hidden sm:block"></div>
 
                 <!-- Date Filter -->
                 <div class="toggle-group" id="dateFilterGroup">
@@ -304,6 +404,13 @@
 
                 <!-- View Toggle (Right Aligned) -->
                 <div class="ml-auto flex items-center bg-muted rounded-md p-1 gap-1">
+                    <button id="favViewBtn" onclick="toggleFavoritesView()" title="즐겨찾기 보기"
+                        class="relative p-1.5 rounded-sm text-muted-foreground hover:bg-background/50 hover:text-yellow-400 transition-all">
+                        <i data-lucide="star" class="h-4 w-4"></i>
+                        <span id="favCount"
+                            class="hidden absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-yellow-500 text-black text-[9px] font-bold leading-[16px] text-center"></span>
+                    </button>
+                    <div class="w-px h-4 bg-border/50 mx-1"></div>
                     <button id="viewBtnGrid" onclick="setViewMode('grid')"
                         class="p-1.5 rounded-sm bg-background text-foreground shadow-sm transition-all hover:text-primary">
                         <i data-lucide="layout-grid" class="h-4 w-4"></i>
@@ -345,6 +452,20 @@
                 </button>
                 <div class="w-px h-3 bg-white/10"></div>
 
+                <button onclick="sortVideos('viewsPerHour')" title="게시 후 시간당 평균 조회수"
+                    class="sort-btn flex items-center gap-1 px-2 py-0.5 rounded-sm hover:bg-white/5 hover:text-zinc-200 transition-colors"
+                    data-field="viewsPerHour">
+                    시간당 조회수 <span class="sort-icon"></span>
+                </button>
+                <div class="w-px h-3 bg-white/10"></div>
+
+                <button onclick="sortVideos('engagement')" title="(좋아요 + 댓글) ÷ 조회수"
+                    class="sort-btn flex items-center gap-1 px-2 py-0.5 rounded-sm hover:bg-white/5 hover:text-zinc-200 transition-colors"
+                    data-field="engagement">
+                    참여율 <span class="sort-icon"></span>
+                </button>
+                <div class="w-px h-3 bg-white/10"></div>
+
                 <button onclick="sortVideos('durationSec')"
                     class="sort-btn flex items-center gap-1 px-2 py-0.5 rounded-sm hover:bg-white/5 hover:text-zinc-200 transition-colors"
                     data-field="durationSec">
@@ -357,6 +478,17 @@
                     data-field="publishedAt">
                     게시일 <span class="sort-icon"></span>
                 </button>
+
+                <div class="ml-auto flex items-center gap-3 pl-4">
+                    <!-- 날짜/길이 토글 변경 후 미적용 안내 -->
+                    <button id="pendingHint" onclick="searchVideos()" title="바뀐 조건으로 검색"
+                        class="hidden items-center gap-1.5 rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-0.5 text-[12px] text-red-400 hover:bg-red-900/50 hover:text-red-300 transition-colors">
+                        <i data-lucide="alert-circle" class="h-3.5 w-3.5"></i>
+                        조건이 바뀌었어요 · 검색을 눌러 적용 <span id="pendingCost" class="text-red-400/60"></span>
+                    </button>
+                    <!-- 오늘 API 사용량 (예상치) -->
+                    <span id="quotaInfo" class="font-mono text-[11px] text-zinc-600"></span>
+                </div>
             </div>
         </div>
     </header>
@@ -383,10 +515,20 @@
             </div>
         </div>
 
+        <!-- Result Info (개수 · 캐시 · 새로고침) -->
+        <div id="resultInfo" class="hidden mb-4 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground"></div>
+
         <!-- Results Grid -->
         <div id="resultsGrid"
             class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6 hidden">
             <!-- Cards will be injected here -->
+        </div>
+
+        <!-- Load More (다음 페이지 — 누를 때만 API 사용) -->
+        <div id="loadMoreWrap" class="hidden justify-center mt-8">
+            <button id="loadMoreBtn" onclick="loadMore()"
+                class="inline-flex items-center gap-2 rounded-md border border-zinc-700 bg-zinc-800 px-5 h-10 text-sm text-zinc-300 shadow-sm transition-colors hover:bg-zinc-700 hover:text-white disabled:opacity-60 disabled:cursor-wait">
+            </button>
         </div>
 
     </main>
@@ -450,19 +592,131 @@
         </div>
     </div>
 
+    <!-- Settings Modal (Content Filters) -->
+    <div id="settingsModal" class="fixed inset-0 z-[110] bg-background/80 backdrop-blur-sm hidden items-center justify-center p-4"
+        style="animation: fadeIn 0.2s ease-out;">
+        <div class="w-full max-w-md max-h-[90vh] flex flex-col border bg-[#212121] shadow-lg rounded-xl ring-1 ring-border overflow-hidden">
+            <div class="flex items-center justify-between border-b border-border px-6 py-4">
+                <h3 class="text-lg font-semibold flex items-center gap-2">
+                    <i data-lucide="sliders-horizontal" class="h-4 w-4"></i>
+                    콘텐츠 필터
+                </h3>
+                <button onclick="closeSettings()" class="rounded-sm opacity-50 hover:opacity-100 transition-opacity">
+                    <i data-lucide="x" class="h-5 w-5"></i>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto custom-scrollbar">
+            <div class="px-6 py-1 divide-y divide-white/5">
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show Music</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">음악 카테고리 · "- Topic"/VEVO · 제목에 MV·가사·커버곡·노래방·플리·lyrics</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="music"><span class="slider"></span></span>
+                </label>
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show Made For Kids</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">YouTube '아동용' 지정 영상</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="kids"><span class="slider"></span></span>
+                </label>
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show Movies &amp; Trailers</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">영화 · 예고편 카테고리 / 제목에 trailer·예고편</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="movies"><span class="slider"></span></span>
+                </label>
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show India Content</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">인도·남아시아 채널 국가 / 힌디어 등 인도 문자 / 오디오 언어</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="india"><span class="slider"></span></span>
+                </label>
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show Other Foreign Languages</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">일본어 · 중국어 · 러시아어(키릴) · 아랍어 · 태국어 · 베트남어</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="foreign"><span class="slider"></span></span>
+                </label>
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show TV Broadcaster Clips</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">KBS · MBC · SBS · JTBC · tvN · 채널A · YTN 등 방송사/보도 채널</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="broadcast"><span class="slider"></span></span>
+                </label>
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show Hidden-Subscriber Channels</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">구독자 수 비공개 채널 (구독자 대비 조회수 계산 불가 · N/A)</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="hiddenSub"><span class="slider"></span></span>
+                </label>
+                <label class="flex items-center justify-between gap-4 py-3 cursor-pointer select-none">
+                    <div>
+                        <div class="text-sm font-medium text-white">Show Small Channels</div>
+                        <div class="text-xs text-muted-foreground mt-0.5">구독자 1천 명 미만 채널 · 대박 영상이 여기서 나오는 경우가 많아 기본은 표시</div>
+                    </div>
+                    <span class="switch shrink-0"><input type="checkbox" data-filter="smallChannel"><span class="slider"></span></span>
+                </label>
+            </div>
+
+            <!-- Exclude Words -->
+            <div class="border-t border-border px-6 py-4">
+                <div class="flex items-center gap-2 mb-1 text-sm font-medium text-white">
+                    <i data-lucide="text-search" class="h-4 w-4 text-orange-400"></i>
+                    제외 단어 <span id="excludeCount" class="text-muted-foreground font-normal">0</span>
+                </div>
+                <p class="mb-2 text-xs text-muted-foreground">제목이나 채널명에 들어 있으면 숨겨요 (대소문자 무시)</p>
+                <form id="excludeForm" class="flex gap-2">
+                    <input id="excludeInput" type="text" placeholder="예: 먹방, reaction" autocomplete="off"
+                        class="h-8 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-2 text-sm text-white placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500">
+                    <button type="submit" class="h-8 rounded-md bg-zinc-700 px-3 text-xs text-white hover:bg-zinc-600">추가</button>
+                </form>
+                <div id="excludeList" class="mt-2 flex flex-wrap gap-1.5"></div>
+                <div id="excludeSuggest" class="mt-2 flex flex-wrap items-center gap-1.5 text-xs"></div>
+            </div>
+
+            <!-- Blocked Channels -->
+            <div class="border-t border-border px-6 py-4">
+                <div class="flex items-center gap-2 mb-2 text-sm font-medium text-white">
+                    <i data-lucide="ban" class="h-4 w-4 text-red-400"></i>
+                    차단한 채널 <span id="blockedCount" class="text-muted-foreground font-normal">0</span>
+                </div>
+                <div id="blockedList" class="max-h-40 overflow-y-auto custom-scrollbar pr-1"></div>
+            </div>
+            </div>
+
+            <div class="flex items-center justify-between border-t border-border px-6 py-3 text-xs text-muted-foreground">
+                <span id="filterHiddenCount">현재 결과에서 0개 숨김</span>
+                <span>OFF = 숨김 · 자동 저장</span>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast"
         class="fixed bottom-6 right-6 z-[150] flex items-center w-full max-w-md p-4 rounded-lg shadow-lg dark:bg-zinc-900 bg-white border border-border transform translate-y-24 opacity-0 transition-all duration-300">
-        <div
+        <div id="toastIconError"
             class="inline-flex items-center justify-center flex-shrink-0 w-8 h-8 text-red-500 bg-red-100 rounded-lg dark:bg-red-900/30 dark:text-red-400">
             <i data-lucide="alert-circle" class="h-5 w-5"></i>
+        </div>
+        <div id="toastIconInfo"
+            class="hidden inline-flex items-center justify-center flex-shrink-0 w-8 h-8 rounded-lg bg-emerald-900/30 text-emerald-400">
+            <i data-lucide="check" class="h-5 w-5"></i>
         </div>
         <div class="ml-3 text-sm font-medium" id="toastMessage">Error occurred</div>
     </div>
 
     <script>
-        // --- Configuration ---
-        // Hardcoded YouTube API Keys
+        // =====================================================================
+        // Configuration
+        // =====================================================================
         const YOUTUBE_API_KEYS = [
             "AIzaSyBUyNT7jUB3OwWIeZ8IbKUoDtliDWBtHKo",
             "AIzaSyB-PuTXcoywEwd_EsInO1Jm_ElHwZPLvKs",
@@ -473,65 +727,581 @@
         let GEMINI_API_KEY = '';
         const GEMINI_MODEL = 'gemini-2.5-flash';
 
-        // --- State ---
-        let currentKeyIndex = 0;
+        // API 비용 (YouTube Data API v3 유닛)
+        const COST_SEARCH = 100;   // search.list
+        const COST_LIST = 1;       // videos.list / channels.list (50개당)
+        const DAILY_QUOTA_PER_KEY = 10000;
 
-        function getApiKey() {
-            return YOUTUBE_API_KEYS[currentKeyIndex];
+        // =====================================================================
+        // Storage helpers (localStorage 실패해도 앱은 동작)
+        // =====================================================================
+        function storeGet(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                return raw === null ? fallback : JSON.parse(raw);
+            } catch (e) { return fallback; }
         }
 
-        async function fetchWithRetry(urlBuilder) {
-            // urlBuilder is a function that takes an API Key and returns the full URL
-            const maxRetries = YOUTUBE_API_KEYS.length;
-            let attempts = 0;
-            // Capture initial index to avoid infinite loops if all keys are exhausted
-            const startIndex = currentKeyIndex;
+        function storeSet(key, value) {
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+                if (SYNC_KEYS.includes(key)) { syncDirty.add(key); scheduleSyncPush(); }
+                return true;
+            } catch (e) { return false; }
+        }
 
-            while (attempts < maxRetries) {
-                const apiKey = getApiKey();
-                const url = urlBuilder(apiKey);
+        // =====================================================================
+        // PC 간 자동 동기화
+        // 바로가기(zemx_launch)로 열면 localhost 서버가 이 폴더의 zemx_sync.json 을
+        // 읽고 써서 Dropbox 로 다른 PC 와 공유. file:// 로 열면 동기화 없이 기존처럼 동작.
+        // =====================================================================
+        const SYNC_KEYS = ['mineTool_quota', 'mineTool_contentFilters', 'mineTool_excludeWords', 'mineTool_blockedChannels', 'mineTool_favorites', 'mineTool_regionMode2'];
+        const SYNC_REV_KEY = 'mineTool_syncRev';
+        const SYNC_SERVER = 'http://localhost:17865';
+        const SYNC_ENABLED = location.protocol === 'http:' && location.hostname === 'localhost';
+        let syncTimer = null;
+        const syncDirty = new Set(); // 이 PC 에서 바뀌어서 아직 못 보낸 항목
 
-                try {
-                    const res = await fetch(url);
-                    const data = await res.json();
+        function syncLocalRev() {
+            try { return Number(localStorage.getItem(SYNC_REV_KEY) || 0); } catch (e) { return 0; }
+        }
 
-                    if (data.error && data.error.code === 403 && data.error.errors[0].reason === 'quotaExceeded') {
-                        console.warn(`Key ${apiKey} exhausted. Switching...`);
-                        currentKeyIndex = (currentKeyIndex + 1) % YOUTUBE_API_KEYS.length;
-                        attempts++;
+        function syncSnapshot() {
+            const data = {};
+            SYNC_KEYS.forEach(k => {
+                try { const v = localStorage.getItem(k); if (v !== null) data[k] = v; } catch (e) { }
+            });
+            return data;
+        }
 
-                        // Prevent infinite loop if we circled back to start
-                        if (currentKeyIndex === startIndex && attempts >= maxRetries) {
-                            break;
+        function syncApply(doc) {
+            SYNC_KEYS.forEach(k => {
+                try { if (typeof doc.data[k] === 'string') localStorage.setItem(k, doc.data[k]); } catch (e) { }
+            });
+            try { localStorage.setItem(SYNC_REV_KEY, String(doc.rev)); } catch (e) { }
+        }
+
+        function scheduleSyncPush(delay = 1500) {
+            if (!SYNC_ENABLED) return;
+            clearTimeout(syncTimer);
+            syncTimer = setTimeout(syncPush, delay);
+        }
+
+        // 보내기 전에 서버본 확인: 다른 PC 가 그 사이 바꾼 항목은 받아오고, 이 PC 가 바꾼 항목만 덮어씀
+        async function syncPush() {
+            syncTimer = null;
+            let sent = null;
+            try {
+                const remote = await (await fetch('/__sync', { cache: 'no-store' })).json();
+                let pulled = false;
+                if (remote.rev && remote.data && remote.rev > syncLocalRev()) {
+                    SYNC_KEYS.forEach(k => {
+                        if (!syncDirty.has(k) && typeof remote.data[k] === 'string') {
+                            try { localStorage.setItem(k, remote.data[k]); pulled = true; } catch (e) { }
                         }
-                        continue; // Retry with next key
-                    }
-
-                    if (data.error) throw new Error(data.error.message);
-                    return data;
-
-                } catch (error) {
-                    // If it's a fetch error (network) or non-quota error, throw it.
-                    // Quota errors are handled in the `if` block above if response body is parsed.
-                    // But if fetch/json fails differently, we might want to check here too.
-                    // For now, assume data.error block catches the API error.
-                    throw error;
+                    });
                 }
+                sent = new Set(syncDirty);
+                syncDirty.clear();
+                const doc = { rev: Math.max(Date.now(), (remote.rev || 0) + 1), data: syncSnapshot() };
+                const res = await fetch('/__sync', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(doc) });
+                if (!res.ok) throw new Error('sync ' + res.status);
+                localStorage.setItem(SYNC_REV_KEY, String(doc.rev));
+                if (pulled) syncRefreshState();
+            } catch (e) {
+                if (sent) sent.forEach(k => syncDirty.add(k)); // 실패하면 다음에 다시
             }
-            throw new Error('All API keys quota exhausted.');
         }
 
-        // --- State ---
+        // localStorage → 메모리 상태 + 화면 갱신 (다른 PC 변경분 반영용)
+        function syncRefreshState() {
+            const savedQuota = storeGet(QUOTA_KEY, null);
+            if (savedQuota && savedQuota.day === quotaDay()) quota = savedQuota;
+            contentFilters = loadContentFilters();
+            excludeWords = loadExcludeWords();
+            blockedChannels = storeGet(BLOCKED_KEY, {}) || {};
+            favorites = storeGet(FAV_KEY, {}) || {};
+            syncFilterInputs();
+            renderBlockedList();
+            updateFavButton();
+            updateQuotaInfo();
+            renderResults();
+        }
 
+        // 시작 시: 다른 PC 에서 더 최신으로 저장했으면 앱 상태를 읽기 전에 먼저 반영 (로컬 서버라 즉시)
+        (function syncPullOnStart() {
+            if (!SYNC_ENABLED) return;
+            try {
+                const xhr = new XMLHttpRequest();
+                xhr.open('GET', '/__sync', false);
+                xhr.send();
+                const doc = JSON.parse(xhr.responseText || '{}');
+                if (doc.rev && doc.data && doc.rev > syncLocalRev()) syncApply(doc);
+            } catch (e) { }
+        })();
+
+        // 창으로 돌아올 때 + 2분마다: 다른 PC 변경분 반영 (서버 유휴 종료 방지 역할도 함)
+        async function syncPullLive() {
+            if (!SYNC_ENABLED || syncTimer) return; // 보낼 변경이 대기 중이면 덮어쓰지 않음
+            try {
+                const doc = await (await fetch('/__sync', { cache: 'no-store' })).json();
+                if (!doc.rev || !doc.data || doc.rev <= syncLocalRev() || syncTimer) return;
+                syncApply(doc);
+                syncRefreshState();
+            } catch (e) { }
+        }
+
+        // 기존 file:// 로 쓰던 즐겨찾기/차단/설정을 동기화 파일로 1회 이전 (합치기)
+        async function syncMigrateFromFile() {
+            if (location.protocol !== 'file:') return;
+            // 런처가 PC 첫 실행 때 ?migrate=1 로 잠깐 띄운 창이면 이전 후 스스로 닫힘
+            const autoClose = new URLSearchParams(location.search).get('migrate') === '1';
+            const done = () => { if (autoClose) setTimeout(() => window.close(), 1500); };
+            try { if (localStorage.getItem('mineTool_syncMigrated')) return done(); } catch (e) { return done(); }
+            try {
+                const remote = await (await fetch(SYNC_SERVER + '/__sync', { cache: 'no-store' })).json();
+                const data = { ...((remote && remote.data) || {}) };
+                const local = syncSnapshot();
+                const parse = s => { try { return JSON.parse(s) || {}; } catch (e) { return {}; } };
+                ['mineTool_favorites', 'mineTool_blockedChannels'].forEach(k => {
+                    if (local[k]) data[k] = JSON.stringify({ ...parse(local[k]), ...parse(data[k]) });
+                });
+                ['mineTool_contentFilters', 'mineTool_excludeWords', 'mineTool_regionMode2', 'mineTool_quota'].forEach(k => {
+                    if (local[k] && !data[k]) data[k] = local[k];
+                });
+                const res = await fetch(SYNC_SERVER + '/__sync', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ rev: Date.now(), data }) });
+                if (res.ok) {
+                    localStorage.setItem('mineTool_syncMigrated', '1');
+                    showToast('기존 즐겨찾기·설정을 동기화 파일로 옮겼어요. 이제 바로가기로 열어주세요.', 'info');
+                }
+            } catch (e) { } // 서버가 꺼져 있으면 다음 기회에
+            done();
+        }
+
+        if (SYNC_ENABLED) {
+            window.addEventListener('focus', syncPullLive);
+            setInterval(syncPullLive, 120000);
+            window.addEventListener('pagehide', () => {
+                if (!syncTimer) return;
+                clearTimeout(syncTimer);
+                syncTimer = null;
+                const doc = { rev: Date.now(), data: syncSnapshot() };
+                if (navigator.sendBeacon('/__sync', new Blob([JSON.stringify(doc)], { type: 'text/plain' }))) {
+                    try { localStorage.setItem(SYNC_REV_KEY, String(doc.rev)); } catch (e) { }
+                }
+            });
+        }
+
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        function esc(value) {
+            return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        // =====================================================================
+        // Quota tracking + key rotation
+        // YouTube 할당량은 태평양 시간 자정에 리셋 → 그 날짜 기준으로 사용량/현재 키 기억
+        // =====================================================================
+        const QUOTA_KEY = 'mineTool_quota';
+
+        function quotaDay() {
+            return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
+        }
+
+        let quota = (() => {
+            const saved = storeGet(QUOTA_KEY, null);
+            return (saved && saved.day === quotaDay()) ? saved : { day: quotaDay(), used: 0, keyIndex: 0 };
+        })();
+
+        function ensureQuotaDay() {
+            if (quota.day !== quotaDay()) quota = { day: quotaDay(), used: 0, keyIndex: 0 };
+        }
+
+        function saveQuota() {
+            storeSet(QUOTA_KEY, quota);
+            updateQuotaInfo();
+        }
+
+        function updateQuotaInfo() {
+            const el = document.getElementById('quotaInfo');
+            if (!el) return;
+            const total = DAILY_QUOTA_PER_KEY * YOUTUBE_API_KEYS.length;
+            const ratio = quota.used / total;
+            el.textContent = `API ${quota.used.toLocaleString()} / ${total.toLocaleString()}`;
+            el.title = `오늘(태평양 시간 기준) 사용한 예상 유닛\n검색 1회 = ${COST_SEARCH} · 상세/채널/급상승 조회 = ${COST_LIST}\n현재 키: ${quota.keyIndex + 1}번 / ${YOUTUBE_API_KEYS.length}개`;
+            el.className = 'font-mono text-[11px] ' +(ratio >= 0.8 ? 'text-red-500' : ratio >= 0.5 ? 'text-yellow-500' : 'text-zinc-600');
+        }
+
+        const ROTATE_REASONS = ['quotaExceeded', 'dailyLimitExceeded', 'rateLimitExceeded', 'userRateLimitExceeded', 'keyInvalid', 'keyExpired'];
+
+        async function fetchWithRetry(urlBuilder, cost = COST_LIST) {
+            ensureQuotaDay();
+            let rotations = 0;
+            let networkRetried = false;
+
+            while (rotations < YOUTUBE_API_KEYS.length) {
+                const apiKey = YOUTUBE_API_KEYS[quota.keyIndex % YOUTUBE_API_KEYS.length];
+                let data;
+                try {
+                    const res = await fetch(urlBuilder(apiKey));
+                    data = await res.json();
+                } catch (e) {
+                    // 일시적인 네트워크 오류는 한 번만 재시도
+                    if (!networkRetried) { networkRetried = true; await sleep(800); continue; }
+                    throw new Error('네트워크 오류 — 연결을 확인해주세요.');
+                }
+
+                if (data.error) {
+                    const reason = data.error.errors?.[0]?.reason || '';
+                    const badKey = /API key not valid/i.test(data.error.message || '');
+                    if (ROTATE_REASONS.includes(reason) || badKey) {
+                        console.warn(`[API] 키 ${quota.keyIndex + 1}번 사용 불가 (${reason || 'invalid key'}) → 다음 키`);
+                        quota.keyIndex = (quota.keyIndex + 1) % YOUTUBE_API_KEYS.length;
+                        saveQuota();
+                        rotations++;
+                        continue;
+                    }
+                    throw new Error(data.error.message);
+                }
+
+                quota.used += cost;
+                saveQuota();
+                return data;
+            }
+            throw new Error('모든 API 키의 오늘 할당량이 소진되었습니다. (태평양 시간 자정에 리셋)');
+        }
+
+        // =====================================================================
+        // Result cache (같은 조건 재조회 시 API 0 유닛)
+        // =====================================================================
+        const CACHE_KEY = 'mineTool_resultCache';
+        const CACHE_TTL = 30 * 60 * 1000; // 30분
+        const CACHE_MAX = 15;
+
+        function cacheGet(key) {
+            const all = storeGet(CACHE_KEY, {});
+            const hit = all[key];
+            if (!hit || Date.now() - hit.at > CACHE_TTL) return null;
+            return hit;
+        }
+
+        function cachePut(key, entry) {
+            const all = storeGet(CACHE_KEY, {});
+            all[key] = entry;
+            const now = Date.now();
+            const keep = Object.keys(all)
+                .filter(k => now - all[k].at <= CACHE_TTL)
+                .sort((a, b) => all[b].at - all[a].at)
+                .slice(0, CACHE_MAX);
+            const pruned = {};
+            keep.forEach(k => { pruned[k] = all[k]; });
+            // 용량 초과 시 현재 결과만 남김
+            if (!storeSet(CACHE_KEY, pruned)) storeSet(CACHE_KEY, { [key]: entry });
+        }
+
+        // =====================================================================
+        // Settings (Gemini key — AI 분석은 현재 비활성)
+        // =====================================================================
         function loadSettings() {
-            const savedGemini = localStorage.getItem('mineTool_geminiKey');
-            if (savedGemini) {
-                GEMINI_API_KEY = savedGemini;
-            }
+            try {
+                const savedGemini = localStorage.getItem('mineTool_geminiKey');
+                if (savedGemini) GEMINI_API_KEY = savedGemini;
+            } catch (e) { }
         }
 
-        // Settings UI functions removed (openSettings, closeSettings, saveSettings)
+        // =====================================================================
+        // Content Filters (⚙ 설정)
+        // true = 표시(Show), false = 숨김.
+        // 분류는 화면에 그릴 때마다 원본 필드(카테고리·언어·채널명 등)로 다시 계산
+        // → 규칙을 고치면 캐시된 결과·즐겨찾기에도 바로 적용됨
+        // =====================================================================
+        const CONTENT_FILTER_KEY = 'mineTool_contentFilters';
+        const EXCLUDE_WORDS_KEY = 'mineTool_excludeWords';
+        const DEFAULT_CONTENT_FILTERS = {
+            music: false, kids: false, movies: false, india: false,
+            foreign: false, broadcast: false, hiddenSub: false,
+            smallChannel: true // 작은 채널의 대박 영상이 핵심 결과라 기본은 표시
+        };
+        const FILTER_KEYS = Object.keys(DEFAULT_CONTENT_FILTERS);
+        const SMALL_CHANNEL_SUBS = 1000;
+        const EXCLUDE_SUGGESTIONS = ['ASMR', '모음', '몰아보기', '리액션', '반응', '광고'];
 
+        function loadContentFilters() {
+            return { ...DEFAULT_CONTENT_FILTERS, ...(storeGet(CONTENT_FILTER_KEY, {}) || {}) };
+        }
+        function loadExcludeWords() {
+            const w = storeGet(EXCLUDE_WORDS_KEY, []);
+            return Array.isArray(w) ? w.filter(x => typeof x === 'string' && x.trim()) : [];
+        }
+        let contentFilters = loadContentFilters();
+        let excludeWords = loadExcludeWords();
+
+        // --- 인도 ---
+        const INDIA_COUNTRIES = ['IN', 'PK', 'BD', 'LK', 'NP'];
+        const INDIA_LANGS = ['hi', 'bn', 'ta', 'te', 'mr', 'gu', 'kn', 'ml', 'pa', 'ur', 'or', 'as', 'ne', 'si', 'sa', 'bho'];
+        // 데바나가리 ~ 신할라 (힌디·벵골·구르무키·구자라트·오리야·타밀·텔루구·칸나다·말라얄람·신할라)
+        const INDIA_SCRIPT = /[\u0900-\u0DFF]/;
+        const INDIA_KEYWORDS = /\b(hindi|india|indian|bollywood|tollywood|kollywood|desi)\b/i;
+
+        // --- 기타 외국어 (일본·중국·러시아권·아랍·태국·베트남) ---
+        const FOREIGN_COUNTRIES = ['JP', 'CN', 'TW', 'HK', 'RU', 'UA', 'BY', 'KZ', 'TH', 'VN', 'SA', 'AE', 'EG', 'IQ', 'JO', 'MA', 'DZ'];
+        const FOREIGN_LANGS = ['ja', 'zh', 'yue', 'ru', 'uk', 'be', 'kk', 'ar', 'fa', 'th', 'vi'];
+        const KANA = /[\u3040-\u30FF\u31F0-\u31FF]/;               // 히라가나·가타카나
+        const HAN = /[\u4E00-\u9FFF\u3400-\u4DBF]/;                // 한자 (한글·가나 없으면 중국어로 판단)
+        const OTHER_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u0750-\u077F\u0E00-\u0E7F]/; // 키릴·아랍·태국
+        const VIET = /[ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹđĐ]/;
+
+        // --- 음악 (카테고리 밖의 커버·가사·플리 영상까지) ---
+        // '커버력', '가사도우미', '플리마켓' 같은 오탐을 피하려고 형태를 좁게 잡음
+        const MUSIC_TITLE = new RegExp([
+            '\\bM\\/?V\\b', 'official (music )?(video|audio)', '\\blyrics?\\b', 'lyric video', '\\bkaraoke\\b',
+            '[\\[(]\\s*cover', 'cover\\s*[\\])]', '\\bcover by\\b', '\\bplaylist\\b', '\\(feat\\.', '\\bvisualizer\\b',
+            '뮤직\\s?비디오', '커버곡', '노래방', '플레이리스트', '플리(?![가-힣])', '노래\\s?모음',
+            '[\\[(|]\\s*가사', '가사\\s*[\\])]', '가사\\s*(포함|해석|번역|자막)'
+        ].join('|'), 'i');
+
+        // --- 방송사·보도 채널 (채널명 앞부분 · 대소문자 구분 → 'Foxy' 같은 일반 채널 오탐 방지) ---
+        const BROADCASTERS = new RegExp('^(' + [
+            'KBS', 'MBC', 'SBS', 'EBS', 'JTBC', 'tvN', 'Mnet', 'MBN', 'ENA', 'OCN', 'YTN', 'TV ?CHOSUN', 'TV조선',
+            '채널A', 'Channel ?A', '연합뉴스', 'Yonhap', '뉴스TIMES', 'iHQ', 'E채널', '채널S', '스브스', '비디오머그',
+            '엠뚜루마뚜루', '깔깔티비', '14F', '티비냥', '디글', 'Diggle', '샾잉', 'TVING', '티빙',
+            'CNN', 'BBC', 'NBC', 'ABC News', 'CBS', 'FOX', 'Sky News', 'Al Jazeera', 'NHK', 'TBS', 'Fuji ?TV'
+        ].join('|') + ')');
+        const MOVIE_CATEGORIES = ['30', '44']; // Movies, Trailers
+        const MOVIE_TITLE = /\btrailer\b|예고편/i;
+
+        // 영상 하나 → 숨김 사유 플래그. 예전 캐시·즐겨찾기 객체(원본 필드 없음)는 저장된 isX 값으로 보완
+        function classifyVideo(v) {
+            const title = v.title || '';
+            const ch = v.channelTitle || '';
+            const text = title + ' ' + ch;
+            const cat = v.categoryId || '';
+            const country = v.channelCountry || '';
+            const langs = (v.langs || []).map(l => l.toLowerCase());
+            const base = langs.map(l => l.split('-')[0]);
+            const hangul = HANGUL.test(text);
+
+            const music = v.isMusic || cat === '10' || / - Topic$/.test(ch) || /vevo$/i.test(ch) || MUSIC_TITLE.test(title);
+            const kids = v.isKids || v.madeForKids === true;
+            const movies = v.isMovie || MOVIE_CATEGORIES.includes(cat) || MOVIE_TITLE.test(title);
+            const india = v.isIndia ||
+                INDIA_COUNTRIES.includes(country) ||
+                base.some(l => INDIA_LANGS.includes(l)) || langs.some(l => /-in$/.test(l)) ||
+                INDIA_SCRIPT.test(text) || INDIA_KEYWORDS.test(text);
+            const foreign =
+                FOREIGN_COUNTRIES.includes(country) ||
+                base.some(l => FOREIGN_LANGS.includes(l)) ||
+                KANA.test(text) || OTHER_SCRIPT.test(text) || VIET.test(text) ||
+                (HAN.test(text) && !hangul);
+            const broadcast = BROADCASTERS.test(ch.trim());
+            const hiddenSub = v.hiddenSub === true;
+            const smallChannel = !hiddenSub && v.subCount > 0 && v.subCount < SMALL_CHANNEL_SUBS;
+            const lower = text.toLowerCase();
+            const word = excludeWords.find(w => lower.includes(w.toLowerCase())) || null;
+
+            return { music, kids, movies, india, foreign, broadcast, hiddenSub, smallChannel, word };
+        }
+
+        function passesContentFilters(v) {
+            if (blockedChannels[v.channelId]) return false;
+            const f = classifyVideo(v);
+            if (f.word) return false;
+            return FILTER_KEYS.every(k => contentFilters[k] || !f[k]);
+        }
+
+        function syncFilterInputs() {
+            document.querySelectorAll('#settingsModal input[data-filter]').forEach(input => {
+                input.checked = !!contentFilters[input.dataset.filter];
+            });
+            renderExcludeWords();
+        }
+
+        function onFiltersChanged() {
+            renderResults();
+            updateHiddenCount();
+        }
+
+        function setupContentFilterInputs() {
+            document.querySelectorAll('#settingsModal input[data-filter]').forEach(input => {
+                input.addEventListener('change', () => {
+                    contentFilters[input.dataset.filter] = input.checked;
+                    storeSet(CONTENT_FILTER_KEY, contentFilters);
+                    onFiltersChanged();
+                });
+            });
+            document.getElementById('excludeForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const input = document.getElementById('excludeInput');
+                // 쉼표로 여러 개 한 번에 입력 가능
+                input.value.split(',').forEach(addExcludeWord);
+                input.value = '';
+            });
+            document.getElementById('excludeList').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-word-del]');
+                if (btn) removeExcludeWord(btn.dataset.wordDel);
+            });
+            document.getElementById('excludeSuggest').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-word-add]');
+                if (btn) addExcludeWord(btn.dataset.wordAdd);
+            });
+            syncFilterInputs();
+        }
+
+        function addExcludeWord(raw) {
+            const w = String(raw || '').trim();
+            if (!w || excludeWords.some(x => x.toLowerCase() === w.toLowerCase())) return;
+            excludeWords.push(w);
+            storeSet(EXCLUDE_WORDS_KEY, excludeWords);
+            renderExcludeWords();
+            onFiltersChanged();
+        }
+
+        function removeExcludeWord(w) {
+            excludeWords = excludeWords.filter(x => x !== w);
+            storeSet(EXCLUDE_WORDS_KEY, excludeWords);
+            renderExcludeWords();
+            onFiltersChanged();
+        }
+
+        function renderExcludeWords() {
+            const list = document.getElementById('excludeList');
+            const suggest = document.getElementById('excludeSuggest');
+            const count = document.getElementById('excludeCount');
+            if (!list) return;
+            if (count) count.textContent = excludeWords.length;
+            list.innerHTML = excludeWords.map(w => `
+                <span class="inline-flex items-center gap-1 rounded-full bg-zinc-700/70 pl-2.5 pr-1 py-0.5 text-xs text-zinc-200">
+                    ${esc(w)}
+                    <button data-word-del="${esc(w)}" title="삭제" class="rounded-full px-1 text-zinc-400 hover:text-red-400">×</button>
+                </span>`).join('');
+            const lowered = excludeWords.map(x => x.toLowerCase());
+            const left = EXCLUDE_SUGGESTIONS.filter(w => !lowered.includes(w.toLowerCase()));
+            suggest.innerHTML = left.length
+                ? '<span class="text-zinc-600">추천:</span>' + left.map(w =>
+                    `<button data-word-add="${esc(w)}" class="rounded-full border border-dashed border-zinc-600 px-2 py-0.5 text-zinc-400 hover:border-zinc-400 hover:text-white">+ ${esc(w)}</button>`).join('')
+                : '';
+        }
+
+        // ⚙ 배지 = 지금 결과에서 콘텐츠 필터·차단·제외 단어로 숨겨진 영상 수
+        function updateFilterBadge() {
+            const badge = document.getElementById('filterBadge');
+            if (!badge) return;
+            const hidden = showingFavorites ? 0 : currentVideos.filter(v => !passesContentFilters(v)).length;
+            badge.textContent = hidden > 99 ? '99+' : hidden;
+            badge.classList.toggle('hidden', hidden === 0);
+        }
+
+        function updateHiddenCount() {
+            const el = document.getElementById('filterHiddenCount');
+            if (!el) return;
+            const hidden = currentVideos.filter(v => !passesContentFilters(v)).length;
+            el.textContent = `현재 결과에서 ${hidden}개 숨김`;
+        }
+
+        function openSettings() {
+            updateHiddenCount();
+            renderBlockedList();
+            const m = document.getElementById('settingsModal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        }
+
+        function closeSettings() {
+            const m = document.getElementById('settingsModal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        }
+
+        // =====================================================================
+        // Channel blacklist
+        // =====================================================================
+        const BLOCKED_KEY = 'mineTool_blockedChannels';
+        let blockedChannels = storeGet(BLOCKED_KEY, {}) || {};
+
+        function blockChannel(channelId, channelTitle) {
+            if (!channelId) return;
+            blockedChannels[channelId] = channelTitle || channelId;
+            storeSet(BLOCKED_KEY, blockedChannels);
+            renderBlockedList();
+            renderResults();
+            showToast(`'${channelTitle}' 채널을 숨겼어요 · ⚙ 설정에서 해제`, 'info');
+        }
+
+        function unblockChannel(channelId) {
+            delete blockedChannels[channelId];
+            storeSet(BLOCKED_KEY, blockedChannels);
+            renderBlockedList();
+            renderResults();
+            updateHiddenCount();
+        }
+
+        function renderBlockedList() {
+            const wrap = document.getElementById('blockedList');
+            const count = document.getElementById('blockedCount');
+            if (!wrap) return;
+            const entries = Object.entries(blockedChannels);
+            if (count) count.textContent = entries.length;
+            wrap.innerHTML = entries.length
+                ? entries.map(([id, title]) => `
+                    <div class="flex items-center justify-between py-1.5 text-sm">
+                        <span class="truncate text-zinc-300">${esc(title)}</span>
+                        <button data-unblock="${esc(id)}" class="ml-3 shrink-0 text-xs text-muted-foreground hover:text-red-400">해제</button>
+                    </div>`).join('')
+                : '<p class="py-1 text-xs text-muted-foreground">차단한 채널이 없어요. 카드의 ⊘ 버튼으로 추가할 수 있어요.</p>';
+        }
+
+        // =====================================================================
+        // Favorites (브라우저에 저장, API 사용 없음)
+        // =====================================================================
+        const FAV_KEY = 'mineTool_favorites';
+        let favorites = storeGet(FAV_KEY, {}) || {};
+        let showingFavorites = false;
+
+        function findVideo(id) {
+            return currentVideos.find(v => v.id === id) || favorites[id] || null;
+        }
+
+        function toggleFavorite(id) {
+            if (favorites[id]) {
+                delete favorites[id];
+            } else {
+                const v = findVideo(id);
+                if (!v) return;
+                favorites[id] = { ...v, savedAt: Date.now() };
+            }
+            if (!storeSet(FAV_KEY, favorites)) showToast('저장 공간이 부족해서 즐겨찾기를 저장하지 못했어요.');
+            updateFavButton();
+            renderResults();
+        }
+
+        function toggleFavoritesView() {
+            showingFavorites = !showingFavorites;
+            updateFavButton();
+            emptyState.classList.add('hidden');
+            renderResults();
+        }
+
+        function exitFavorites() {
+            if (!showingFavorites) return;
+            showingFavorites = false;
+            updateFavButton();
+        }
+
+        function updateFavButton() {
+            const btn = document.getElementById('favViewBtn');
+            const badge = document.getElementById('favCount');
+            if (!btn) return;
+            const n = Object.keys(favorites).length;
+            badge.textContent = n;
+            badge.classList.toggle('hidden', n === 0);
+            btn.className = showingFavorites
+                ? 'relative p-1.5 rounded-sm bg-background text-yellow-400 shadow-sm transition-all'
+                : 'relative p-1.5 rounded-sm text-muted-foreground hover:bg-background/50 hover:text-yellow-400 transition-all';
+        }
+
+        // =====================================================================
+        // State
+        // =====================================================================
         let currentVideos = [];
         let currentViewMode = 'grid';
         let currentSortField = 'viralIndex';
@@ -539,11 +1309,20 @@
         let currentAnalysisVideo = null;
         let currentAnalysisData = null;
 
+        // 마지막 조회 정보: { kind: 'trend'|'search', params, plans, cacheKey, at, fromCache }
+        let lastQuery = null;
+        let loadingMore = false;
+        // 동시에 여러 요청이 나갔을 때 마지막 요청 결과만 화면에 반영
+        let requestSeq = 0;
+
         // --- DOM Elements ---
         const searchInput = document.getElementById('searchInput');
         const resultsGrid = document.getElementById('resultsGrid');
         const loadingSpinner = document.getElementById('loadingSpinner');
         const emptyState = document.getElementById('emptyState');
+        const resultInfo = document.getElementById('resultInfo');
+        const loadMoreWrap = document.getElementById('loadMoreWrap');
+        const loadMoreBtn = document.getElementById('loadMoreBtn');
         const analysisModal = document.getElementById('analysisModal');
         const modalLoading = document.getElementById('modalLoading');
         const modalLoadingText = document.getElementById('modalLoadingText');
@@ -554,7 +1333,48 @@
         const toast = document.getElementById('toast');
         const toastMessage = document.getElementById('toastMessage');
 
-        // --- Functions ---
+        // =====================================================================
+        // Region Mode (전체 / 한국 / 글로벌)
+        // all    = 제한 없음 (기본값)
+        // KR     = regionCode=KR + relevanceLanguage=ko + 한국 외 국가 채널 제외 (국가 미설정 포함)
+        // GLOBAL = 해외 전용: relevanceLanguage=en + 한국 채널·한글 제목 제외
+        // =====================================================================
+        const REGION_MODE_KEY = 'mineTool_regionMode2';
+        const REGION_MODES = ['all', 'KR', 'GLOBAL'];
+        const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힣]/;
+
+        function initRegionMode() {
+            let mode = storeGet(REGION_MODE_KEY, 'all');
+            if (!REGION_MODES.includes(mode)) mode = 'all';
+            const group = document.getElementById('regionFilterGroup');
+            if (!group) return;
+            group.querySelectorAll('.toggle-item').forEach(btn => btn.classList.toggle('active', btn.dataset.value === mode));
+        }
+
+        function getRegionMode() {
+            return getToggleValue('regionFilterGroup') || 'all';
+        }
+
+        // 급상승 차트: 전체 = 한국+미국 합침, 한국 = KR, 글로벌 = US (YouTube에 세계 통합 차트가 없음)
+        function getModeTrendingRegion() {
+            const mode = getRegionMode();
+            if (mode === 'KR') return 'KR';
+            if (mode === 'GLOBAL') return 'US';
+            return 'ALL';
+        }
+
+        function passesRegion(v, regionType) {
+            if (regionType === 'KR') return !(v.channelCountry && v.channelCountry !== 'KR');
+            if (regionType === 'GLOBAL') {
+                if (v.channelCountry === 'KR') return false;
+                if (HANGUL.test(v.title) || HANGUL.test(v.channelTitle)) return false;
+            }
+            return true;
+        }
+
+        // =====================================================================
+        // Toggle groups & sorting
+        // =====================================================================
         function setupToggleGroup(groupId, onChangeCallback = null) {
             const group = document.getElementById(groupId);
             if (!group) return;
@@ -572,494 +1392,459 @@
             return active ? active.dataset.value : null;
         }
 
+        function resetToggle(groupId, value) {
+            const group = document.getElementById(groupId);
+            if (!group) return;
+            group.querySelectorAll('.toggle-item').forEach(btn => btn.classList.toggle('active', btn.dataset.value === value));
+        }
+
+        function sortList(list) {
+            const field = currentSortField;
+            const dir = currentSortOrder === 'desc' ? -1 : 1;
+            const val = v => field === 'publishedAt' ? new Date(v.publishedAt).getTime() : (Number(v[field]) || 0);
+            return [...list].sort((a, b) => (val(a) - val(b)) * dir);
+        }
+
         function sortVideos(field) {
             if (currentSortField === field) {
                 currentSortOrder = currentSortOrder === 'desc' ? 'asc' : 'desc';
             } else {
                 currentSortField = field;
-                currentSortOrder = 'desc'; // Default to desc for most metrics
+                currentSortOrder = 'desc';
             }
             updateSortUI();
-
-            // Perform Sort
-            currentVideos.sort((a, b) => {
-                let valA = a[field];
-                let valB = b[field];
-
-                // Date handling
-                if (field === 'publishedAt') {
-                    // publishedAt is string, but rawDate is Date object
-                    // We mapped data to use rawDate for easier logic, but UI button uses publishedAt?
-                    // Let's use rawDate property if active sort is 'publishedAt'
-                    // Actually, the button data-field='publishedAt'. So field is 'publishedAt'.
-                    // Our currentVideos objs have 'publishedAt' (string) and 'rawDate' (Date).
-                    // String comparison of ISO dates works, but let's be safe.
-                    valA = new Date(valA).getTime();
-                    valB = new Date(valB).getTime();
-                }
-
-                if (currentSortOrder === 'desc') {
-                    return valB - valA;
-                } else {
-                    return valA - valB;
-                }
-            });
-
             renderResults();
+        }
+
+        function resetSort() {
+            currentSortField = 'viralIndex';
+            currentSortOrder = 'desc';
+            updateSortUI();
+        }
+
+        function sortArrow(field) {
+            return currentSortField === field ? (currentSortOrder === 'desc' ? '↓' : '↑') : '';
         }
 
         function updateSortUI() {
             document.querySelectorAll('.sort-btn').forEach(btn => {
-                btn.classList.remove('active-sort', 'text-primary', 'font-bold');
-                btn.querySelector('.sort-icon').innerText = '';
-
-                if (btn.dataset.field === currentSortField) {
-                    btn.classList.add('active-sort', 'text-primary', 'font-bold');
-                    btn.querySelector('.sort-icon').innerText = currentSortOrder === 'desc' ? '↓' : '↑';
-                }
+                const active = btn.dataset.field === currentSortField;
+                btn.classList.toggle('active-sort', active);
+                btn.classList.toggle('text-primary', active);
+                btn.classList.toggle('font-bold', active);
+                btn.querySelector('.sort-icon').innerText = active ? sortArrow(btn.dataset.field) : '';
             });
         }
 
-        async function fetchTrendingVideos(region = 'KR') {
-            // Reset Sort to Default (Viral Index)
-            currentSortField = 'viralIndex';
-            currentSortOrder = 'desc';
-            updateSortUI();
+        // =====================================================================
+        // Data building
+        // =====================================================================
 
-            // Reset Date Filter to 'today' (Default)
-            const dateGroup = document.getElementById('dateFilterGroup');
-            if (dateGroup) {
-                dateGroup.querySelectorAll('.toggle-item').forEach(btn => btn.classList.remove('active'));
-                const defaultDate = dateGroup.querySelector('[data-value="today"]');
-                if (defaultDate) defaultDate.classList.add('active');
+        // channels.list 는 id 최대 50개 → 50개씩 나눠서 조회
+        async function fetchChannelMap(channelIds) {
+            const map = {};
+            for (let i = 0; i < channelIds.length; i += 50) {
+                const chunk = channelIds.slice(i, i + 50).join(',');
+                const data = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet&id=${chunk}&key=${key}`, COST_LIST);
+                (data.items || []).forEach(item => {
+                    map[item.id] = { stats: item.statistics, country: item.snippet.country };
+                });
+            }
+            return map;
+        }
+
+        // videos.list 응답 item → 앱에서 쓰는 영상 객체
+        function buildVideo(item, channelInfo) {
+            const s = item.snippet || {};
+            const st = item.statistics || {};
+            const viewCount = parseInt(st.viewCount || 0);
+            const likeCount = parseInt(st.likeCount || 0);
+            const commentCount = parseInt(st.commentCount || 0);
+            const subCount = parseInt(channelInfo?.stats?.subscriberCount || 0);
+            const hiddenSub = channelInfo?.stats?.hiddenSubscriberCount;
+            const channelCountry = channelInfo?.country || '';
+
+            let viralIndex = 0;
+            let viralIndexDisplay = 'N/A';
+            if (subCount > 0 && !hiddenSub) {
+                viralIndex = (viewCount / subCount) * 100;
+                viralIndexDisplay = viralIndex.toFixed(1) + '%';
             }
 
-            // Reset Duration Filter to 'any' (Default)
-            const durationGroup = document.getElementById('durationFilterGroup');
-            if (durationGroup) {
-                durationGroup.querySelectorAll('.toggle-item').forEach(btn => btn.classList.remove('active'));
-                const defaultDuration = durationGroup.querySelector('[data-value="any"]');
-                if (defaultDuration) defaultDuration.classList.add('active');
+            // 시간당 조회수: 게시 후 1시간 미만은 1시간으로 계산 (과대평가 방지)
+            const published = new Date(s.publishedAt);
+            const hours = Math.max((Date.now() - published.getTime()) / 36e5, 1);
+            const viewsPerHour = viewCount / hours;
+
+            // 참여율: (좋아요 + 댓글) / 조회수
+            const engagement = viewCount > 0 ? ((likeCount + commentCount) / viewCount) * 100 : 0;
+
+            return {
+                id: item.id,
+                categoryId: s.categoryId || '',
+                madeForKids: item.status?.madeForKids === true,
+                langs: [s.defaultAudioLanguage, s.defaultLanguage].filter(Boolean),
+                hiddenSub: !!hiddenSub,
+                title: s.title || '',
+                channelTitle: s.channelTitle || '',
+                channelId: s.channelId,
+                channelCountry,
+                publishedAt: s.publishedAt,
+                publishedDate: published.toLocaleDateString(),
+                viewCount,
+                likeCount,
+                commentCount,
+                subCount,
+                viralIndex,
+                viralIndexDisplay,
+                viewsPerHour,
+                engagement,
+                durationSec: parseDuration(item.contentDetails?.duration)
+            };
+        }
+
+        // 영상 id 목록 → 상세 + 채널 정보 (각각 50개당 1 유닛)
+        async function hydrateVideos(ids) {
+            const items = [];
+            for (let i = 0; i < ids.length; i += 50) {
+                const chunk = ids.slice(i, i + 50).join(',');
+                const data = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails,status&id=${chunk}&key=${key}`, COST_LIST);
+                items.push(...(data.items || []));
             }
+            const channelMap = await fetchChannelMap([...new Set(items.map(it => it.snippet.channelId))]);
+            return items.map(it => buildVideo(it, channelMap[it.snippet.channelId]));
+        }
 
-            // Reset Viral Filter to '0' (All)
-            const viralGroup = document.getElementById('viralFilterGroup');
-            if (viralGroup) {
-                viralGroup.querySelectorAll('.toggle-item').forEach(btn => btn.classList.remove('active'));
-                const allBtn = viralGroup.querySelector('[data-value="0"]');
-                if (allBtn) allBtn.classList.add('active');
-            }
+        function passesDuration(sec, durationType) {
+            if (durationType === 'short') return sec <= 180;      // 숏폼: 3분 이하
+            if (durationType === 'longform') return sec >= 180;   // 롱폼: 3분 이상
+            if (durationType === '20m') return sec >= 1200;
+            if (durationType === '60m') return sec >= 3600;
+            return true;
+        }
 
-            const regionType = region; // Use parameter instead of filter
-            // ... (rest of function)
+        // =====================================================================
+        // Trending (videos.list chart=mostPopular → 페이지당 1 유닛)
+        // =====================================================================
+        async function fetchTrendingPage(plans) {
+            const active = plans.filter(p => p.pageToken !== null);
+            const pages = await Promise.all(active.map(p =>
+                fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails,status&chart=mostPopular&maxResults=50&regionCode=${p.region}${p.pageToken ? `&pageToken=${p.pageToken}` : ''}&key=${key}`, COST_LIST)
+                    .then(d => { p.pageToken = d.nextPageToken || null; return d.items || []; })
+            ));
+            const seen = new Set();
+            const items = [];
+            pages.flat().forEach(it => {
+                if (seen.has(it.id)) return;
+                seen.add(it.id);
+                items.push(it);
+            });
+            const channelMap = await fetchChannelMap([...new Set(items.map(it => it.snippet.channelId))]);
+            return items.map(it => buildVideo(it, channelMap[it.snippet.channelId]));
+        }
 
-            showLoading(true);
-            resultsGrid.innerHTML = '';
+        async function fetchTrendingVideos(region = 'KR', force = false) {
+            resetSort();
+            resetToggle('dateFilterGroup', 'today');
+            resetToggle('durationFilterGroup', 'any');
+            resetToggle('viralFilterGroup', '0');
+            exitFavorites();
+            markTogglesApplied();
 
-            try {
-                let regionParam = '';
-                if (regionType === 'KR') regionParam = '&regionCode=KR';
-                else if (regionType === 'US') regionParam = '&regionCode=US';
+            const reqId = ++requestSeq;
+            const cacheKey = 'trend:' + region;
 
-                // Fetch Most Popular Videos
-                // Note: videoDuration parameter is NOT supported for mostPopular chart in API.
-                // We fetch 50 raw popular videos.
-                const videosData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&chart=mostPopular&maxResults=50${regionParam}&key=${key}`);
-
-                if (!videosData.items || videosData.items.length === 0) {
-                    showLoading(false);
-                    emptyState.classList.remove('hidden');
-                    emptyState.querySelector('h2').innerText = '인기 급상승 동영상이 없습니다.';
+            if (!force) {
+                const hit = cacheGet(cacheKey);
+                if (hit) {
+                    applyResult({ kind: 'trend', region, plans: hit.plans, cacheKey, at: hit.at, fromCache: true }, hit.videos);
                     return;
                 }
+            }
 
-                // Prepare Data for Processing (Reuse logic)
-                // We already have 'videosData' which contains stats and contentDetails (unlike search API which needs 2nd call).
-                // But we DO need Channel Details for Subscriber Count.
-                const channelIds = [...new Set(videosData.items.map(item => item.snippet.channelId))].join(',');
-                const channelsData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet&id=${channelIds}&key=${key}`);
+            // 'ALL' = 한국 + 미국 급상승 합치기
+            const plans = (region === 'ALL' ? ['KR', 'US'] : [region]).map(r => ({ region: r, pageToken: '' }));
+            showLoading(true);
 
-                const channelMap = {};
-                channelsData.items.forEach(item => {
-                    channelMap[item.id] = {
-                        stats: item.statistics,
-                        country: item.snippet.country
-                    };
-                });
-
-                currentVideos = [];
-                videosData.items.forEach(item => {
-                    const vid = item.id; // For videos endpoint, id is a string, not object
-                    const cid = item.snippet.channelId;
-                    const durationSec = parseDuration(item.contentDetails.duration);
-
-                    // Note: Region Filtering for Trending?
-                    // The API 'mostPopular' with regionCode IS strict. We don't need manual filtering usually,
-                    // but we can apply channel country check if user wants "Strict".
-                    // However, Trending list usually contains what IS popular in that region, even if channel is foreign.
-                    // For "Trending", it's safer to trust YouTube's list.
-
-                    const channelInfo = channelMap[cid];
-                    const viewCount = parseInt(item.statistics?.viewCount || 0);
-                    const subCount = parseInt(channelInfo?.stats?.subscriberCount || 0);
-                    const hiddenSub = channelInfo?.stats?.hiddenSubscriberCount;
-
-                    let viralIndex = 0;
-                    let viralIndexDisplay = 'N/A';
-                    if (subCount > 0 && !hiddenSub) {
-                        viralIndex = (viewCount / subCount) * 100;
-                        viralIndexDisplay = viralIndex.toFixed(1) + '%';
-                    }
-
-                    currentVideos.push({
-                        id: vid,
-                        title: item.snippet.title,
-                        thumbnail: item.snippet.thumbnails.medium.url,
-                        channelTitle: item.snippet.channelTitle,
-                        channelId: cid,
-                        publishedAt: item.snippet.publishedAt,
-                        publishedDate: new Date(item.snippet.publishedAt).toLocaleDateString(),
-                        rawDate: new Date(item.snippet.publishedAt),
-                        viewCount: viewCount,
-                        subCount: subCount,
-                        viralIndex: viralIndex,
-                        viralIndexDisplay: viralIndexDisplay,
-                        durationSec: durationSec
-                    });
-                });
-
-                currentVideos.sort((a, b) => b.viralIndex - a.viralIndex); // Still sort by viral index? Or kept as Trending Order?
-                // User asked for "Top 50 results". Usually Trending implies "Rank 1 to 50".
-                // But this tool is "MinesTool" (Viral finder).
-                // Let's stick to Viral Sort for consistency, OR user might want generic popular.
-                // User: "키워드 없이 클릭하면 선택한 것의 top 50 결과".
-                // Let's KEEP Viral Sort because that's the identity of this app.
-
-                renderResults();
-
+            try {
+                const videos = await fetchTrendingPage(plans);
+                if (reqId !== requestSeq) return;
+                if (videos.length === 0) { showEmpty('인기 급상승 동영상이 없습니다.'); return; }
+                const at = Date.now();
+                cachePut(cacheKey, { at, videos, plans });
+                applyResult({ kind: 'trend', region, plans, cacheKey, at, fromCache: false }, videos);
             } catch (error) {
                 console.error(error);
+                if (reqId !== requestSeq) return;
                 showToast('인기 동영상을 불러오는 중 오류가 발생했습니다: ' + error.message);
-                emptyState.classList.remove('hidden');
+                showEmpty('불러오지 못했어요');
             } finally {
-                showLoading(false);
+                if (reqId === requestSeq) showLoading(false);
             }
         }
 
-        async function searchVideos() {
-            // Reset Sort to Default (Viral Index)
-            currentSortField = 'viralIndex';
-            currentSortOrder = 'desc';
-            updateSortUI();
+        // =====================================================================
+        // Search (search.list → 1회 100 유닛, 가장 비쌈)
+        // =====================================================================
+        function getPublishedAfter(dateType) {
+            const days = { today: 0, '3days': 3, week: 7, month: 30, year: 365 }[dateType];
+            if (days === undefined) return ''; // 전체
+            const d = new Date();
+            d.setDate(d.getDate() - days);
+            d.setHours(0, 0, 0, 0);
+            return d.toISOString().split('.')[0] + 'Z';
+        }
 
-            const query = searchInput.value.trim();
-            const dateType = getToggleValue('dateFilterGroup') || 'today';
-            const durationType = getToggleValue('durationFilterGroup') || 'any';
-            const regionType = getToggleValue('regionFilterGroup') || 'all'; // Default All
+        // 길이 필터별 search 호출 계획 (API 최대 50개/페이지)
+        function buildSearchPlans(durationType) {
+            const plan = (dur, n) => ({ dur, n, pageToken: '' });
+            switch (durationType) {
+                case 'short': return [plan('short', 50)];
+                case 'longform': return [plan('medium', 25), plan('long', 25)]; // 4분 이상 전 구간 (200 유닛)
+                case '20m':
+                case '60m': return [plan('long', 50)];
+                default: return [plan('any', 50)];
+            }
+        }
 
-            showLoading(true);
-            resultsGrid.innerHTML = '';
+        async function fetchSearchPage(params, plans) {
+            const { q, publishedAfter, regionType, durationType } = params;
+            let regionParam = '';
+            let langParam = '';
+            if (regionType === 'KR') {
+                regionParam = '&regionCode=KR';
+                langParam = '&relevanceLanguage=ko';
+            } else if (regionType === 'GLOBAL') {
+                langParam = '&relevanceLanguage=en';
+            }
 
-            try {
-                let publishedAfter = '';
-                const now = new Date();
+            const active = plans.filter(p => p.pageToken !== null);
+            const results = await Promise.allSettled(active.map(p =>
+                fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=${p.n}&q=${encodeURIComponent(q)}&videoDuration=${p.dur}${publishedAfter ? `&publishedAfter=${publishedAfter}` : ''}${regionParam}${langParam}&order=viewCount${p.pageToken ? `&pageToken=${p.pageToken}` : ''}&key=${key}`, COST_SEARCH)
+                    .then(d => { p.pageToken = d.nextPageToken || null; return d.items || []; })
+            ));
 
-                if (dateType === 'today') {
-                    // 오늘 00:00부터
-                    const today = new Date();
-                    today.setHours(0, 0, 0, 0);
-                    publishedAfter = `&publishedAfter=${today.toISOString().split('.')[0]}Z`;
-                } else if (dateType === '3days') {
-                    // 3일 전 00:00부터
-                    const threeDaysAgo = new Date();
-                    threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-                    threeDaysAgo.setHours(0, 0, 0, 0);
-                    publishedAfter = `&publishedAfter=${threeDaysAgo.toISOString().split('.')[0]}Z`;
-                } else if (dateType === 'week') {
-                    // 7일 전 00:00부터
-                    const weekAgo = new Date();
-                    weekAgo.setDate(weekAgo.getDate() - 7);
-                    weekAgo.setHours(0, 0, 0, 0);
-                    publishedAfter = `&publishedAfter=${weekAgo.toISOString().split('.')[0]}Z`;
-                } else if (dateType === 'month') {
-                    // 30일 전 00:00부터
-                    const monthAgo = new Date();
-                    monthAgo.setDate(monthAgo.getDate() - 30);
-                    monthAgo.setHours(0, 0, 0, 0);
-                    publishedAfter = `&publishedAfter=${monthAgo.toISOString().split('.')[0]}Z`;
-                } else if (dateType === 'year') {
-                    // 365일 전 00:00부터
-                    const yearAgo = new Date();
-                    yearAgo.setDate(yearAgo.getDate() - 365);
-                    yearAgo.setHours(0, 0, 0, 0);
-                    publishedAfter = `&publishedAfter=${yearAgo.toISOString().split('.')[0]}Z`;
-                }
+            const failed = results.find(r => r.status === 'rejected');
+            const searchItems = results.filter(r => r.status === 'fulfilled').flatMap(r => r.value);
+            if (failed) {
+                console.error('[검색] 일부 요청 실패:', failed.reason);
+                if (searchItems.length === 0) throw failed.reason;
+            }
 
-                // Region & Language Logic
-                let regionParam = '';
-                let langParam = '';
+            const ids = [...new Set(searchItems.map(it => it.id?.videoId).filter(Boolean))];
+            if (ids.length === 0) return [];
+            const videos = await hydrateVideos(ids);
+            return videos.filter(v => passesDuration(v.durationSec, durationType) && passesRegion(v, regionType));
+        }
 
-                if (regionType === 'KR') {
-                    regionParam = '&regionCode=KR';
-                    langParam = '&relevanceLanguage=ko';
-                } else if (regionType === 'US') {
-                    regionParam = '&regionCode=US';
-                    langParam = '&relevanceLanguage=en';
-                } else {
-                    // 'all' = no region restriction (original behavior)
-                    regionParam = '';
-                    langParam = '';
-                }
+        function currentSearchParams() {
+            return {
+                q: searchInput.value.trim(),
+                durationType: getToggleValue('durationFilterGroup') || 'any',
+                regionType: getRegionMode(),
+                publishedAfter: getPublishedAfter(getToggleValue('dateFilterGroup') || 'today')
+            };
+        }
 
+        async function searchVideos(force = false) {
+            resetSort();
+            exitFavorites();
+            markTogglesApplied();
 
-                let searchItems = [];
+            const params = currentSearchParams();
+            const cacheKey = 'search:' + JSON.stringify(params);
+            const reqId = ++requestSeq;
 
-                // Dynamic maxResults based on duration filter
-                // 전체: 80개, 숏폼: 50개, 4분↑: medium+long, 20분↑: 50개, 60분↑: 100개
-
-                if (durationType === 'any') {
-                    // 전체: 80개
-                    const searchData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=80&q=${encodeURIComponent(query)}&type=video&videoDuration=any${publishedAfter}${regionParam}${langParam}&order=viewCount&key=${key}`);
-                    searchItems = searchData.items || [];
-
-                } else if (durationType === 'short') {
-                    // 숏폼: 50개
-                    const searchData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=50&q=${encodeURIComponent(query)}&type=video&videoDuration=short${publishedAfter}${regionParam}${langParam}&order=viewCount&key=${key}`);
-                    searchItems = searchData.items || [];
-
-                } else if (durationType === 'longform') {
-                    // test.html 전략 적용: "반반 치킨" (Medium 25개 + Long 25개)
-                    // 장점: 4분 이상 전 구간 커버 + 비용 절감 (50개 호출)
-
-                    const mediumPromise = fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=25&q=${encodeURIComponent(query)}&type=video&videoDuration=medium${publishedAfter}${regionParam}${langParam}&order=viewCount&key=${key}`);
-                    const longPromise = fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=25&q=${encodeURIComponent(query)}&type=video&videoDuration=long${publishedAfter}${regionParam}${langParam}&order=viewCount&key=${key}`);
-
-                    const results = await Promise.allSettled([mediumPromise, longPromise]);
-
-                    let mediumItems = [];
-                    let longItems = [];
-
-                    // Medium 결과 처리
-                    if (results[0].status === 'fulfilled') {
-                        mediumItems = results[0].value.items || [];
-                    } else {
-                        console.error('[롱폼-Medium] 에러:', results[0].reason);
-                    }
-
-                    // Long 결과 처리
-                    if (results[1].status === 'fulfilled') {
-                        longItems = results[1].value.items || [];
-                    } else {
-                        console.error('[롱폼-Long] 에러:', results[1].reason);
-                    }
-
-                    // 중복 제거 (videoId 기준)
-                    const combined = [...mediumItems, ...longItems];
-                    const uniqueIds = new Set();
-                    searchItems = combined.filter(item => {
-                        const vid = item.id.videoId;
-                        if (uniqueIds.has(vid)) return false;
-                        uniqueIds.add(vid);
-                        return true;
-                    });
-
-                    console.log(`[롱폼 필터] Medium: ${mediumItems.length}, Long: ${longItems.length} -> 합계: ${searchItems.length}개`);
-
-                } else if (durationType === '20m') {
-                    // 20분↑: long만
-                    const searchData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=50&q=${encodeURIComponent(query)}&type=video&videoDuration=long${publishedAfter}${regionParam}${langParam}&order=viewCount&key=${key}`);
-                    searchItems = searchData.items || [];
-
-                } else if (durationType === '60m') {
-                    // 60분↑: long 100개 (클라이언트 필터링)
-                    const searchData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=100&q=${encodeURIComponent(query)}&type=video&videoDuration=long${publishedAfter}${regionParam}${langParam}&order=viewCount&key=${key}`);
-                    searchItems = searchData.items || [];
-                }
-
-                // Deduping
-                const uniqueIds = new Set();
-                searchItems = searchItems.filter(item => {
-                    if (uniqueIds.has(item.id.videoId)) return false;
-                    uniqueIds.add(item.id.videoId);
-                    return true;
-                });
-
-                if (searchItems.length === 0) {
-                    showLoading(false);
-                    emptyState.classList.remove('hidden');
-                    emptyState.querySelector('h2').innerText = '검색 결과가 없습니다.';
+            if (!force) {
+                const hit = cacheGet(cacheKey);
+                if (hit) {
+                    applyResult({ kind: 'search', params, plans: hit.plans, cacheKey, at: hit.at, fromCache: true }, hit.videos);
                     return;
                 }
+            }
 
-                const videoIds = searchItems.map(item => item.id.videoId).join(',');
-                const channelIds = [...new Set(searchItems.map(item => item.snippet.channelId))].join(',');
+            const plans = buildSearchPlans(params.durationType);
+            showLoading(true);
 
-                const videosData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/videos?part=statistics,contentDetails&id=${videoIds}&key=${key}`);
-
-                const videoDetailsMap = {};
-                videosData.items.forEach(item => { videoDetailsMap[item.id] = { stats: item.statistics, duration: parseDuration(item.contentDetails.duration) }; });
-
-                const channelsData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/channels?part=statistics,snippet&id=${channelIds}&key=${key}`);
-
-                const channelMap = {};
-                channelsData.items.forEach(item => {
-                    channelMap[item.id] = {
-                        stats: item.statistics,
-                        country: item.snippet.country
-                    };
-                });
-
-                currentVideos = [];
-                searchItems.forEach(item => {
-                    const vid = item.id.videoId;
-                    const cid = item.snippet.channelId;
-                    const details = videoDetailsMap[vid];
-                    if (!details) return;
-
-
-                    const durationSec = details.duration;
-
-                    // --- Strict Duration Filter (교집합 AND 로직) ---
-                    const beforeFilter = durationType === 'longform';
-                    if (durationType === 'longform' && durationSec < 180) {
-                        if (beforeFilter) console.log(`[필터링] ${item.snippet.title.substring(0, 30)}... - ${durationSec}초 (롱폼 3분 미만 제외)`);
-                        return;
-                    }
-                    if (durationType === '20m' && durationSec < 1200) return; // 20분(1200초) 이상
-                    if (durationType === '60m' && durationSec < 3600) return; // 60분(3600초) 이상
-                    if (durationType === 'short' && durationSec > 180) return; // 숏폼: 3분(180초) 이하
-                    // --------------------------
-
-
-                    // --- Country Filter (교집합 AND 로직) ---
-                    const channelInfo = channelMap[cid];
-                    const channelCountry = channelInfo?.country;
-
-                    // 1. 인도 관련 국가 제외 (모든 필터에 공통 적용)
-                    const indianRegionCountries = ['IN', 'PK', 'BD', 'LK', 'NP'];
-                    if (channelCountry && indianRegionCountries.includes(channelCountry)) return;
-
-                    // 2. 텍스트 기반 인도 필터링 (힌디어 등 문자 포함 시 제외)
-                    // Devanagari script range: \u0900-\u097F
-                    // Common Indian keywords can be added if needed
-                    const indianTextPattern = /[\u0900-\u097F]|hindi|india|bollywood/i;
-                    if (indianTextPattern.test(item.snippet.title) || indianTextPattern.test(item.snippet.channelTitle)) {
-                        console.log(`[인도 필터링] 텍스트 감지: ${item.snippet.title}`);
-                        return;
-                    }
-
-                    // 3. 지역 필터 적용
-                    // 전체: 인도 제외한 모든 국가 (국가 미설정 포함)
-                    // 한국: 한국 채널만 (국가 미설정 포함)
-                    // 미국: 미국 채널만 (국가 미설정 포함)
-                    if (regionType === 'KR' && channelCountry && channelCountry !== 'KR') return;
-                    if (regionType === 'US' && channelCountry && channelCountry !== 'US') return;
-
-                    const viewCount = parseInt(details.stats?.viewCount || 0);
-                    const subCount = parseInt(channelInfo?.stats?.subscriberCount || 0);
-                    const hiddenSub = channelInfo?.stats?.hiddenSubscriberCount;
-
-                    let viralIndex = 0;
-                    let viralIndexDisplay = 'N/A';
-                    if (subCount > 0 && !hiddenSub) {
-                        viralIndex = (viewCount / subCount) * 100;
-                        viralIndexDisplay = viralIndex.toFixed(1) + '%';
-                    }
-
-                    currentVideos.push({
-                        id: vid,
-                        title: item.snippet.title,
-                        thumbnail: item.snippet.thumbnails.medium.url,
-                        channelTitle: item.snippet.channelTitle,
-                        channelId: cid, // Added channelId for linking
-                        publishedAt: item.snippet.publishedAt,
-                        publishedDate: new Date(item.snippet.publishedAt).toLocaleDateString(),
-                        rawDate: new Date(item.snippet.publishedAt),
-                        viewCount: viewCount,
-                        subCount: subCount,
-                        viralIndex: viralIndex,
-                        viralIndexDisplay: viralIndexDisplay,
-                        durationSec: durationSec
-                    });
-                });
-
-                currentVideos.sort((a, b) => b.viralIndex - a.viralIndex);
-                renderResults();
-
+            try {
+                const videos = await fetchSearchPage(params, plans);
+                if (reqId !== requestSeq) return;
+                if (videos.length === 0 && !plans.some(p => p.pageToken)) { showEmpty('검색 결과가 없습니다.'); return; }
+                const at = Date.now();
+                cachePut(cacheKey, { at, videos, plans });
+                applyResult({ kind: 'search', params, plans, cacheKey, at, fromCache: false }, videos);
             } catch (error) {
                 console.error(error);
+                if (reqId !== requestSeq) return;
                 showToast('데이터를 불러오는 중 오류가 발생했습니다: ' + error.message);
-                emptyState.classList.remove('hidden');
+                showEmpty('불러오지 못했어요');
             } finally {
-                showLoading(false);
+                if (reqId === requestSeq) showLoading(false);
             }
         }
 
-        function setViewMode(mode) {
-            currentViewMode = mode;
+        // =====================================================================
+        // Pending toggles: 날짜/길이 토글은 검색을 눌러야 적용됨 → 바뀌면 안내 (API 사용 없음)
+        // =====================================================================
+        let appliedToggles = null;
 
-            // Update Buttons
-            const btnGrid = document.getElementById('viewBtnGrid');
-            const btnList = document.getElementById('viewBtnList');
+        function currentToggles() {
+            return {
+                date: getToggleValue('dateFilterGroup') || 'today',
+                duration: getToggleValue('durationFilterGroup') || 'any'
+            };
+        }
 
-            if (mode === 'grid') {
-                btnGrid.className = 'p-1.5 rounded-sm bg-background text-foreground shadow-sm transition-all hover:text-primary';
-                btnList.className = 'p-1.5 rounded-sm text-muted-foreground hover:bg-background/50 hover:text-foreground transition-all';
-            } else {
-                btnList.className = 'p-1.5 rounded-sm bg-background text-foreground shadow-sm transition-all hover:text-primary';
-                btnGrid.className = 'p-1.5 rounded-sm text-muted-foreground hover:bg-background/50 hover:text-foreground transition-all';
+        function markTogglesApplied() {
+            appliedToggles = currentToggles();
+            updatePendingHint();
+        }
+
+        function updatePendingHint() {
+            const hint = document.getElementById('pendingHint');
+            const btn = document.getElementById('searchBtn');
+            if (!hint || !btn) return;
+            const now = currentToggles();
+            const pending = !!appliedToggles && (now.date !== appliedToggles.date || now.duration !== appliedToggles.duration);
+
+            btn.classList.toggle('search-pending', pending);
+            hint.classList.toggle('hidden', !pending);
+            hint.classList.toggle('inline-flex', pending);
+            if (!pending) return;
+
+            // 지금 검색하면 드는 비용 (캐시에 있으면 0)
+            const params = currentSearchParams();
+            const cost = cacheGet('search:' + JSON.stringify(params))
+                ? 0
+                : buildSearchPlans(params.durationType).length * COST_SEARCH + 2;
+            document.getElementById('pendingCost').textContent = `(${cost}유닛)`;
+        }
+
+        // =====================================================================
+        // Load more / refresh
+        // =====================================================================
+        function hasMore() {
+            return !!lastQuery && lastQuery.plans.some(p => p.pageToken);
+        }
+
+        // 다음 호출 예상 비용
+        function nextCost() {
+            if (!lastQuery) return 0;
+            const active = lastQuery.plans.filter(p => p.pageToken).length;
+            return lastQuery.kind === 'search' ? active * COST_SEARCH + 2 : active + 1;
+        }
+
+        function refreshCost() {
+            if (!lastQuery) return 0;
+            return lastQuery.kind === 'search' ? lastQuery.plans.length * COST_SEARCH + 2 : lastQuery.plans.length + 1;
+        }
+
+        async function loadMore() {
+            if (!hasMore() || loadingMore) return;
+            const query = lastQuery;
+            const reqId = requestSeq;
+            loadingMore = true;
+            updateMoreButton();
+
+            try {
+                const videos = query.kind === 'trend'
+                    ? await fetchTrendingPage(query.plans)
+                    : await fetchSearchPage(query.params, query.plans);
+                if (reqId !== requestSeq || query !== lastQuery) return;
+
+                const existing = new Set(currentVideos.map(v => v.id));
+                const added = videos.filter(v => !existing.has(v.id));
+                currentVideos = currentVideos.concat(added);
+                cachePut(query.cacheKey, { at: query.at, videos: currentVideos, plans: query.plans });
+                renderResults();
+                showToast(added.length ? `${added.length}개를 더 불러왔어요` : '새로 추가된 영상이 없어요 (필터에 걸렸거나 중복)', 'info');
+            } catch (error) {
+                console.error(error);
+                showToast('더 불러오는 중 오류가 발생했습니다: ' + error.message);
+            } finally {
+                loadingMore = false;
+                updateMoreButton();
             }
+        }
 
+        function refreshCurrent() {
+            if (!lastQuery) return;
+            if (lastQuery.kind === 'trend') fetchTrendingVideos(lastQuery.region, true);
+            else searchVideos(true);
+        }
+
+        function applyResult(query, videos) {
+            lastQuery = query;
+            currentVideos = videos;
+            showLoading(false);
             renderResults();
         }
 
-        function exportToExcel() {
+        // =====================================================================
+        // Rendering
+        // =====================================================================
+        function getVisibleVideos() {
+            if (showingFavorites) return sortList(Object.values(favorites));
             const threshold = parseInt(getToggleValue('viralFilterGroup') || 0);
-            const filteredVideos = currentVideos.filter(v => v.viralIndex >= threshold);
-
-            if (filteredVideos.length === 0) {
-                showToast('저장할 데이터가 없습니다.');
-                return;
-            }
-
-            // CSV Header
-            let csvContent = "제목,채널명,게시일,조회수,구독자수,급상승지수,영상길이,영상링크\n";
-
-            filteredVideos.forEach(v => {
-                // Escape quotes and handle commas in content
-                const title = `"${v.title.replace(/"/g, '""')}"`;
-                const channel = `"${v.channelTitle.replace(/"/g, '""')}"`;
-                const link = `https://www.youtube.com/watch?v=${v.id}`;
-
-                csvContent += `${title},${channel},${v.publishedDate},${v.viewCount},${v.subCount},${v.viralIndexDisplay},${formatDuration(v.durationSec)},${link}\n`;
-            });
-
-            // BOM for Korean support in Excel
-            const bom = "\uFEFF";
-            const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
-            const link = document.createElement("a");
-            const url = URL.createObjectURL(blob);
-
-            const now = new Date();
-            const timestamp = now.getFullYear() + String(now.getMonth() + 1).padStart(2, '0') + String(now.getDate()).padStart(2, '0') + "_" + String(now.getHours()).padStart(2, '0') + String(now.getMinutes()).padStart(2, '0');
-
-            link.setAttribute("href", url);
-            link.setAttribute("download", `youtube_minestool_${timestamp}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            return sortList(currentVideos.filter(v => v.viralIndex >= threshold && passesContentFilters(v)));
         }
 
+        function updateResultInfo(visibleCount) {
+            if (!resultInfo) return;
+            if (showingFavorites) {
+                resultInfo.innerHTML = `<span class="text-yellow-400">★ 즐겨찾기 ${visibleCount}개</span><span class="text-zinc-600">· API 사용 없음</span>`;
+                resultInfo.classList.remove('hidden');
+                return;
+            }
+            if (!lastQuery) { resultInfo.classList.add('hidden'); return; }
+
+            const hiddenCount = currentVideos.length - visibleCount;
+            const mins = Math.max(0, Math.round((Date.now() - lastQuery.at) / 60000));
+            const age = lastQuery.fromCache ? `${mins}분 전 저장된 결과 (API 0)` : (mins === 0 ? '방금 불러옴' : `${mins}분 전 불러옴`);
+            resultInfo.innerHTML = `
+                <span class="text-zinc-300">${visibleCount}개 표시</span>
+                ${hiddenCount > 0 ? `<span>· 필터로 ${hiddenCount}개 숨김</span>` : ''}
+                <span>· ${age}</span>
+                <button onclick="refreshCurrent()" class="ml-1 inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white/5 hover:text-zinc-200 transition-colors" title="캐시 무시하고 새로 불러오기">
+                    <i data-lucide="refresh-cw" class="h-3 w-3"></i>새로고침 <span class="text-zinc-600">(${refreshCost()}유닛)</span>
+                </button>`;
+            resultInfo.classList.remove('hidden');
+        }
+
+        function updateMoreButton() {
+            if (!loadMoreWrap) return;
+            const show = !showingFavorites && hasMore() && currentVideos.length > 0;
+            loadMoreWrap.classList.toggle('hidden', !show);
+            loadMoreWrap.classList.toggle('flex', show);
+            if (!show) return;
+            loadMoreBtn.disabled = loadingMore;
+            loadMoreBtn.innerHTML = loadingMore
+                ? '<div class="loader h-4 w-4 border-2"></div> 불러오는 중...'
+                : `<i data-lucide="chevron-down" class="h-4 w-4"></i> 더보기 <span class="text-zinc-500 text-xs">(${nextCost()}유닛)</span>`;
+            lucide.createIcons();
+        }
+
+        function colorClass(value, warn, hot, base = 'text-muted-foreground') {
+            if (value >= hot) return 'text-red-500 font-bold';
+            if (value >= warn) return 'text-yellow-500 font-bold';
+            return base;
+        }
+
+        function formatVph(v) {
+            return v >= 1 ? formatNumber(Math.round(v)) : v.toFixed(1);
+        }
+
+        const LIST_COLS = 'grid-cols-[100px_minmax(0,1fr)_120px_72px_72px_72px_60px_64px_80px_90px_56px]';
+
         function renderResults() {
-            resultsGrid.innerHTML = '';
+            const list = getVisibleVideos();
+            updateResultInfo(list.length);
+            updateFilterBadge();
+            updateMoreButton();
 
-            const threshold = parseInt(getToggleValue('viralFilterGroup') || 0);
-            const filteredVideos = currentVideos.filter(v => v.viralIndex >= threshold);
-
-            if (currentVideos.length === 0 || filteredVideos.length === 0) {
-                resultsGrid.innerHTML = '<div class="col-span-full text-center text-muted-foreground py-20">조건에 맞는 영상이 없습니다. 필터를 조정해보세요.</div>';
-                resultsGrid.classList.remove('hidden');
-                emptyState.classList.add('hidden');
+            if (!showingFavorites && currentVideos.length === 0) {
+                resultsGrid.innerHTML = '';
+                resultsGrid.classList.add('hidden');
                 lucide.createIcons();
                 return;
             }
@@ -1067,134 +1852,118 @@
             resultsGrid.classList.remove('hidden');
             emptyState.classList.add('hidden');
 
-            // Toggle Container Class based on View Mode
+            if (list.length === 0) {
+                resultsGrid.className = 'grid grid-cols-1';
+                resultsGrid.innerHTML = `<div class="col-span-full text-center text-muted-foreground py-20">${showingFavorites
+                    ? '즐겨찾기한 영상이 없어요. 카드의 ☆ 버튼으로 저장해보세요.'
+                    : '조건에 맞는 영상이 없습니다. 필터를 조정해보세요.'}</div>`;
+                lucide.createIcons();
+                return;
+            }
+
+            const parts = [];
+
             if (currentViewMode === 'grid') {
                 resultsGrid.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6';
             } else {
                 resultsGrid.className = 'flex flex-col w-full';
-                // Inject Header Row for Excel View
-                const header = document.createElement('div');
-                // Header: All Centered
-                // Grid cols adjustment: First col (IMG) 60px -> 100px for 16:9 ratio
-                // grid-cols-[100px_1fr_120px_100px_80px_80px_100px]
-                header.className = 'grid grid-cols-[100px_1fr_120px_80px_80px_80px_80px_100px] gap-4 px-4 py-3.5 bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 items-center text-center';
-                header.innerHTML = `
-                    <div class="text-center">IMG</div>
-                    <div class="text-left">제목</div>
-                    <div class="text-left">채널</div>
-                    <div class="text-center cursor-pointer hover:text-primary transition-colors select-none" onclick="sortResults('viewCount')">조회수 ${currentSortField === 'viewCount' ? '↓' : ''}</div>
-                    <div class="text-center cursor-pointer hover:text-primary transition-colors select-none" onclick="sortResults('subCount')">구독자수 ${currentSortField === 'subCount' ? '↓' : ''}</div>
-                    <div class="text-center">영상길이</div>
-                    <div class="text-center cursor-pointer hover:text-primary transition-colors select-none" onclick="sortResults('publishedDate')">게시일 ${currentSortField === 'publishedDate' ? '↓' : ''}</div>
-                    <div class="text-center cursor-pointer hover:text-primary transition-colors select-none text-red-500 font-bold" onclick="sortResults('viralIndex')">급상승지수 ${currentSortField === 'viralIndex' ? '↓' : ''}</div>
-                `;
-                resultsGrid.appendChild(header);
+                const th = (label, field, extra = '') => `<div class="text-center cursor-pointer hover:text-primary transition-colors select-none ${extra}" data-sort="${field}">${label} ${sortArrow(field)}</div>`;
+                parts.push(`
+                    <div class="grid ${LIST_COLS} gap-3 px-4 py-3.5 bg-muted/30 border-b border-border text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2 items-center text-center">
+                        <div class="text-center">IMG</div>
+                        <div class="text-left">제목</div>
+                        <div class="text-left">채널</div>
+                        ${th('조회수', 'viewCount')}
+                        ${th('구독자', 'subCount')}
+                        ${th('시간당', 'viewsPerHour')}
+                        ${th('참여율', 'engagement')}
+                        ${th('길이', 'durationSec')}
+                        ${th('게시일', 'publishedAt')}
+                        ${th('급상승지수', 'viralIndex', 'text-red-500 font-bold')}
+                        <div></div>
+                    </div>`);
             }
 
-            filteredVideos.forEach(video => {
-                // Viral Index Color Coding: 500%+ yellow, 1000%+ red
-                let viralText = 'text-zinc-400';
-                if (video.viralIndex >= 1000) {
-                    viralText = 'text-red-500 font-bold';
-                } else if (video.viralIndex >= 500) {
-                    viralText = 'text-yellow-500 font-bold';
-                }
+            list.forEach(video => {
+                const viralText = colorClass(video.viralIndex, 500, 1000, 'text-zinc-400');
+                const viewText = colorClass(video.viewCount, 100000, 1000000);
+                const subText = colorClass(video.subCount, 100000, 1000000, 'text-foreground');
+                const vphText = colorClass(video.viewsPerHour, 1000, 10000, 'text-zinc-300');
+                const engText = colorClass(video.engagement, 5, 10, 'text-zinc-300');
+                const isFav = !!favorites[video.id];
+                const thumbUrl = `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/mqdefault.jpg`;
+                const title = esc(video.title);
+                const channel = esc(video.channelTitle);
+                const dataAttrs = `data-card data-id="${esc(video.id)}" data-channel="${esc(video.channelId)}"`;
 
-                // View Count Color Coding: 100k+ yellow, 1M+ red
-                let viewText = 'text-muted-foreground';
-                if (video.viewCount >= 1000000) {
-                    viewText = 'text-red-500 font-bold';
-                } else if (video.viewCount >= 100000) {
-                    viewText = 'text-yellow-500 font-bold';
-                }
-
-                // Subscriber Count Color Coding: 100k+ yellow, 1M+ red
-                let subText = 'text-foreground';
-                if (video.subCount >= 1000000) {
-                    subText = 'text-red-500 font-bold';
-                } else if (video.subCount >= 100000) {
-                    subText = 'text-yellow-500 font-bold';
-                }
-
-                const thumbUrl = `https://i.ytimg.com/vi/${video.id}/mqdefault.jpg`;
-                const card = document.createElement('div');
+                const favBtn = (size) => `<button data-action="fav" title="${isFav ? '즐겨찾기 해제' : '즐겨찾기'}" class="${isFav ? 'text-yellow-400' : 'text-zinc-300 hover:text-yellow-400'} transition-colors"><i data-lucide="star" class="${size} ${isFav ? 'fill-current' : ''}"></i></button>`;
+                const blockBtn = (size) => `<button data-action="block" title="이 채널 숨기기" class="text-zinc-300 hover:text-red-400 transition-colors"><i data-lucide="ban" class="${size}"></i></button>`;
 
                 if (currentViewMode === 'grid') {
-                    // --- GRID CARD ---
-                    // Added 'border border-transparent' to reserve space and prevent jitter on hover
-                    card.className = `group rounded-xl bg-zinc-800/60 text-card-foreground shadow-sm flex flex-col overflow-hidden transition-all duration-300 cursor-pointer border border-transparent`;
-                    card.onclick = () => window.open(`https://www.youtube.com/watch?v=${video.id}`, '_blank'); // Card Click Handler
-
-                    card.innerHTML = `
-                        <div class="relative w-full aspect-video overflow-hidden bg-muted">
-                            <img src="${thumbUrl}" alt="${video.title}" class="object-cover w-full h-full transition-transform duration-500 group-hover:scale-105">
-                            <div class="absolute bottom-2 right-2 bg-black/80 backdrop-blur-sm text-[10px] font-medium px-1.5 py-0.5 rounded-sm ${viewText}">${formatNumber(video.viewCount)} view</div>
-                            <div class="absolute bottom-2 left-2 bg-black/80 backdrop-blur-sm text-white text-[10px] font-medium px-1.5 py-0.5 rounded-sm">${formatDuration(video.durationSec)}</div>
-                            <div class="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 duration-300">
-                                 <div class="bg-background/90 rounded-full p-2 shadow-lg transform translate-y-2 group-hover:translate-y-0 transition-transform"><i data-lucide="external-link" class="h-5 w-5 text-foreground"></i></div>
-                            </div>
-                        </div>
-                        <div class="p-5 flex flex-col flex-grow">
-                            <h3 class="font-semibold leading-snug tracking-tight mb-2 line-clamp-2 min-h-[2.8em] text-[15px] text-muted-foreground group-hover:text-primary transition-colors" title="${video.title}">${video.title}</h3>
-                            <div class="flex items-center justify-between text-xs text-muted-foreground mb-4">
-                                <div class="flex items-center gap-1.5 truncate cursor-pointer hover:text-white transition-colors" onclick="window.open('https://www.youtube.com/channel/${video.channelId}', '_blank'); event.stopPropagation();">
-                                    <i data-lucide="user" class="h-3 w-3"></i>
-                                    <span class="truncate max-w-[100px]">${video.channelTitle}</span>
+                    parts.push(`
+                        <div ${dataAttrs} class="group rounded-xl bg-zinc-800/60 text-card-foreground shadow-sm flex flex-col overflow-hidden transition-all duration-300 cursor-pointer border border-transparent">
+                            <div class="relative w-full aspect-video overflow-hidden bg-muted">
+                                <img src="${thumbUrl}" alt="" loading="lazy" class="object-cover w-full h-full transition-transform duration-500 group-hover:scale-105">
+                                <div class="absolute bottom-2 right-2 bg-black/80 backdrop-blur-sm text-[10px] font-medium px-1.5 py-0.5 rounded-sm ${viewText}">${formatNumber(video.viewCount)} view</div>
+                                <div class="absolute bottom-2 left-2 bg-black/80 backdrop-blur-sm text-white text-[10px] font-medium px-1.5 py-0.5 rounded-sm">${formatDuration(video.durationSec)}</div>
+                                <div class="absolute top-2 right-2 flex items-center gap-2 rounded-full bg-black/70 px-2 py-1 ${isFav ? '' : 'opacity-0 group-hover:opacity-100'} transition-opacity">
+                                    ${blockBtn('h-3.5 w-3.5')}
+                                    ${favBtn('h-3.5 w-3.5')}
                                 </div>
-                                <span>${video.publishedDate}</span>
                             </div>
-                            <div class="mt-auto pt-4 border-t border-zinc-700/50 grid grid-cols-2 gap-4">
-                                 <div><p class="text-[10px] text-muted-foreground uppercase font-semibold tracking-wider mb-0.5">구독자</p><p class="font-mono text-sm font-medium ${subText}">${video.subCount > 0 ? formatNumber(video.subCount) : '비공개'}</p></div>
-                                <div class="text-right"><p class="text-[10px] text-muted-foreground uppercase font-semibold tracking-wider mb-0.5">급상승 지수</p><p class="font-mono text-lg ${viralText}">${video.viralIndexDisplay}</p></div>
+                            <div class="p-5 flex flex-col flex-grow">
+                                <h3 class="font-semibold leading-snug tracking-tight mb-2 line-clamp-2 min-h-[2.8em] text-[15px] text-muted-foreground group-hover:text-primary transition-colors" title="${title}">${title}</h3>
+                                <div class="flex items-center justify-between text-xs text-muted-foreground mb-4">
+                                    <div data-action="channel" class="flex items-center gap-1.5 truncate cursor-pointer hover:text-white transition-colors">
+                                        <i data-lucide="user" class="h-3 w-3"></i>
+                                        <span class="truncate max-w-[100px]">${channel}</span>
+                                    </div>
+                                    <span>${esc(video.publishedDate)}</span>
+                                </div>
+                                <div class="mt-auto pt-4 border-t border-zinc-700/50 grid grid-cols-3 gap-2">
+                                    <div><p class="text-[10px] text-muted-foreground uppercase font-semibold tracking-wider mb-0.5">구독자</p><p class="font-mono text-sm font-medium ${subText}">${video.subCount > 0 ? formatNumber(video.subCount) : '비공개'}</p></div>
+                                    <div class="text-center"><p class="text-[10px] text-muted-foreground uppercase font-semibold tracking-wider mb-0.5">시간당</p><p class="font-mono text-sm ${vphText}">${formatVph(video.viewsPerHour)}</p></div>
+                                    <div class="text-right"><p class="text-[10px] text-muted-foreground uppercase font-semibold tracking-wider mb-0.5">급상승 지수</p><p class="font-mono text-lg leading-tight ${viralText}">${video.viralIndexDisplay}</p></div>
+                                </div>
+                                <div class="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                                    <span>참여율 <span class="font-mono ${engText}">${video.engagement.toFixed(1)}%</span></span>
+                                    <span class="font-mono">♥ ${formatNumber(video.likeCount)} · 💬 ${formatNumber(video.commentCount)}</span>
+                                </div>
                             </div>
-                        </div>
-                    `;
+                        </div>`);
                 } else {
-                    // --- LIST CARD (Excel Style) ---
-                    // Updated Columns: IMG | Title | Channel | Views | Subs | Duration | Date | Viral
-                    // Grid Cols: [100px_1fr_120px_80px_80px_80px_80px_100px]
-                    card.className = `group grid grid-cols-[100px_1fr_120px_80px_80px_80px_80px_100px] gap-4 px-4 py-2.5 border-b border-border/60 transition-colors items-center h-auto whitespace-nowrap bg-background/50 hover:bg-zinc-800/50 cursor-pointer`; // Added cursor-pointer
-                    card.onclick = () => window.open(`https://www.youtube.com/watch?v=${video.id}`, '_blank'); // Card Click Handler
-
-                    // Format Date: Remove '20' prefix (e.g., 2024. 12. 10. -> 24. 12. 10.)
-                    const shortDate = video.publishedDate.replace(/^20/, '');
-
-                    card.innerHTML = `
-                        <!-- Thumb: aspect-video -->
-                        <div class="relative w-full aspect-video overflow-hidden rounded-sm bg-muted ring-1 ring-border/50 shadow-sm">
-                            <img src="${thumbUrl}" alt="" class="object-cover w-full h-full">
-                            <div class="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/0 transition-colors"></div>
-                        </div>
-                        
-                        <!-- Title: Left -->
-                        <div class="min-w-0 pr-2 text-left">
-                             <h3 class="font-medium leading-tight truncate text-zinc-300 group-hover:text-primary transition-colors text-sm" title="${video.title}">${video.title}</h3>
-                        </div>
-
-                        <!-- Channel: Left -->
-                         <div class="flex items-center gap-1.5 truncate text-xs text-muted-foreground cursor-pointer hover:text-foreground transition-colors text-left" onclick="window.open('https://www.youtube.com/channel/${video.channelId}', '_blank'); event.stopPropagation();">
-                             <i data-lucide="user" class="h-3.5 w-3.5 shrink-0 opacity-70"></i>
-                             <span class="truncate">${video.channelTitle}</span>
-                        </div>
-
-                        <!-- Views: Center -->
-                        <div class="text-center text-sm font-mono ${viewText}">${formatNumber(video.viewCount)}</div>
-
-                        <!-- Subs: Center -->
-                        <div class="text-center text-sm font-mono ${subText}">${video.subCount > 0 ? formatNumber(video.subCount) : '-'}</div>
-
-                        <!-- Duration: Center (NEW) -->
-                        <div class="text-center text-sm font-mono text-muted-foreground">${formatDuration(video.durationSec)}</div>
-
-                        <!-- Date: Center (Short Year) -->
-                        <div class="text-center text-sm text-muted-foreground font-mono tracking-tighter">${shortDate}</div>
-
-                        <!-- Viral: Center -->
-                        <div class="text-center font-mono text-sm font-bold ${viralText}">${video.viralIndexDisplay}</div>
-                    `;
+                    const shortDate = String(video.publishedDate).replace(/^20/, '');
+                    parts.push(`
+                        <div ${dataAttrs} class="group grid ${LIST_COLS} gap-3 px-4 py-2.5 border-b border-border/60 transition-colors items-center h-auto whitespace-nowrap bg-background/50 hover:bg-zinc-800/50 cursor-pointer">
+                            <div class="relative w-full aspect-video overflow-hidden rounded-sm bg-muted ring-1 ring-border/50 shadow-sm">
+                                <img src="${thumbUrl}" alt="" loading="lazy" class="object-cover w-full h-full">
+                            </div>
+                            <div class="min-w-0 pr-2 text-left">
+                                <h3 class="font-medium leading-tight truncate text-zinc-300 group-hover:text-primary transition-colors text-sm" title="${title}">${title}</h3>
+                            </div>
+                            <div data-action="channel" class="flex items-center gap-1.5 truncate text-xs text-muted-foreground cursor-pointer hover:text-foreground transition-colors text-left">
+                                <i data-lucide="user" class="h-3.5 w-3.5 shrink-0 opacity-70"></i>
+                                <span class="truncate">${channel}</span>
+                            </div>
+                            <div class="text-center text-sm font-mono ${viewText}">${formatNumber(video.viewCount)}</div>
+                            <div class="text-center text-sm font-mono ${subText}">${video.subCount > 0 ? formatNumber(video.subCount) : '-'}</div>
+                            <div class="text-center text-sm font-mono ${vphText}">${formatVph(video.viewsPerHour)}</div>
+                            <div class="text-center text-sm font-mono ${engText}">${video.engagement.toFixed(1)}%</div>
+                            <div class="text-center text-sm font-mono text-muted-foreground">${formatDuration(video.durationSec)}</div>
+                            <div class="text-center text-sm text-muted-foreground font-mono tracking-tighter">${esc(shortDate)}</div>
+                            <div class="text-center font-mono text-sm font-bold ${viralText}">${video.viralIndexDisplay}</div>
+                            <div class="flex items-center justify-center gap-2.5 ${isFav ? '' : 'opacity-0 group-hover:opacity-100'} transition-opacity">
+                                ${blockBtn('h-4 w-4')}
+                                ${favBtn('h-4 w-4')}
+                            </div>
+                        </div>`);
                 }
+            });
 
-                // Random Color Hover Effect
+            resultsGrid.innerHTML = parts.join('');
+
+            // Random Color Hover Effect
+            resultsGrid.querySelectorAll('[data-card]').forEach(card => {
                 card.addEventListener('mouseenter', () => {
                     const hue = Math.floor(Math.random() * 360);
                     card.style.backgroundColor = `hsl(${hue}, 50%, 15%)`;
@@ -1204,12 +1973,78 @@
                     card.style.backgroundColor = '';
                     card.style.borderColor = '';
                 });
-
-                resultsGrid.appendChild(card);
             });
+
             lucide.createIcons();
         }
 
+        // 카드/헤더 클릭은 위임으로 한 번만 처리
+        function handleResultsClick(e) {
+            const sortEl = e.target.closest('[data-sort]');
+            if (sortEl) { sortVideos(sortEl.dataset.sort); return; }
+
+            const card = e.target.closest('[data-card]');
+            if (!card) return;
+            const id = card.dataset.id;
+            const actionEl = e.target.closest('[data-action]');
+
+            if (actionEl) {
+                e.stopPropagation();
+                const action = actionEl.dataset.action;
+                if (action === 'fav') toggleFavorite(id);
+                else if (action === 'block') blockChannel(card.dataset.channel, findVideo(id)?.channelTitle);
+                else if (action === 'channel') window.open(`https://www.youtube.com/channel/${encodeURIComponent(card.dataset.channel)}`, '_blank', 'noopener');
+                return;
+            }
+            window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`, '_blank', 'noopener');
+        }
+
+        function setViewMode(mode) {
+            currentViewMode = mode;
+            const btnGrid = document.getElementById('viewBtnGrid');
+            const btnList = document.getElementById('viewBtnList');
+            const on = 'p-1.5 rounded-sm bg-background text-foreground shadow-sm transition-all hover:text-primary';
+            const off = 'p-1.5 rounded-sm text-muted-foreground hover:bg-background/50 hover:text-foreground transition-all';
+            btnGrid.className = mode === 'grid' ? on : off;
+            btnList.className = mode === 'grid' ? off : on;
+            renderResults();
+        }
+
+        function exportToExcel() {
+            const list = getVisibleVideos();
+            if (list.length === 0) {
+                showToast('저장할 데이터가 없습니다.');
+                return;
+            }
+
+            const csvCell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const rows = [['제목', '채널명', '게시일', '조회수', '구독자수', '급상승지수', '시간당조회수', '참여율(%)', '좋아요', '댓글', '영상길이', '영상링크']];
+            list.forEach(v => rows.push([
+                v.title, v.channelTitle, v.publishedDate, v.viewCount, v.subCount, v.viralIndexDisplay,
+                Math.round(v.viewsPerHour), v.engagement.toFixed(2), v.likeCount, v.commentCount,
+                formatDuration(v.durationSec), `https://www.youtube.com/watch?v=${v.id}`
+            ]));
+            const csvContent = rows.map(r => r.map(csvCell).join(',')).join('\n');
+
+            // BOM for Korean support in Excel
+            const blob = new Blob(['﻿' + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const timestamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `youtube_minestool_${showingFavorites ? 'favorites_' : ''}${timestamp}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        // =====================================================================
+        // AI 분석 (현재 UI에서 비활성 — 필요할 때 버튼만 연결하면 됨)
+        // =====================================================================
         async function analyzeVideo(videoId) {
             const video = currentVideos.find(v => v.id === videoId);
             if (!video) return;
@@ -1217,7 +2052,7 @@
             openModal(video.title);
             showAnalysisView();
             try {
-                const commentsData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${videoId}&maxResults=50&order=relevance&textFormat=plainText&key=${key}`);
+                const commentsData = await fetchWithRetry(key => `https://www.googleapis.com/youtube/v3/commentThreads?part=snippet&videoId=${videoId}&maxResults=50&order=relevance&textFormat=plainText&key=${key}`, COST_LIST);
                 let commentsText = "";
                 if (commentsData.items) { commentsText = commentsData.items.map(item => `- ${item.snippet.topLevelComment.snippet.textDisplay.replace(/\n/g, ' ')}`).join('\n'); }
                 if (!commentsText) { renderModalContent("<div class='flex flex-col items-center justify-center py-10'><i data-lucide='message-square-off' class='h-8 w-8 text-muted-foreground mb-2'></i><p class='text-muted-foreground'>분석할 댓글이 충분하지 않습니다.</p></div>"); return; }
@@ -1245,16 +2080,19 @@
                 renderAnalysisContent(currentAnalysisData);
             } catch (error) {
                 console.error(error);
-                renderModalContent(`<div class="text-destructive text-center p-6 border border-destructive/20 rounded-lg bg-destructive/10">분석 중 오류가 발생했습니다.<br><span class="text-xs opacity-70">${error.message}</span></div>`);
+                renderModalContent(`<div class="text-destructive text-center p-6 border border-destructive/20 rounded-lg bg-destructive/10">분석 중 오류가 발생했습니다.<br><span class="text-xs opacity-70">${esc(error.message)}</span></div>`);
             }
         }
 
         function renderAnalysisContent(data) {
             const analysisHtml = formatAnalysisText(data.analysis);
             let keywordsHtml = '<div class="mt-8 pt-6 border-t border-border"><h4 class="text-sm font-semibold mb-3 flex items-center gap-2 text-foreground">🚀 추천 주제 (클릭하여 대본 생성)</h4><div class="flex flex-wrap gap-2">';
-            data.keywords.forEach(keyword => { keywordsHtml += `<button onclick="generateScript('${keyword}')" class="inline-flex items-center rounded-full border border-border px-3 py-1 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 bg-secondary text-secondary-foreground hover:bg-secondary/80 hover:border-primary/50">${keyword}</button>`; });
+            data.keywords.forEach((keyword, i) => { keywordsHtml += `<button data-keyword-index="${i}" class="inline-flex items-center rounded-full border border-border px-3 py-1 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 bg-secondary text-secondary-foreground hover:bg-secondary/80 hover:border-primary/50">${esc(keyword)}</button>`; });
             keywordsHtml += '</div></div>';
             renderModalContent(analysisHtml + keywordsHtml);
+            modalContent.querySelectorAll('[data-keyword-index]').forEach(btn => {
+                btn.addEventListener('click', () => generateScript(data.keywords[+btn.dataset.keywordIndex]));
+            });
         }
 
         async function generateScript(keyword) {
@@ -1278,38 +2116,54 @@
                 const geminiData = await geminiRes.json();
                 if (geminiData.error) throw new Error(geminiData.error.message);
                 const scriptText = geminiData.candidates[0].content.parts[0].text;
-                scriptBody.innerHTML = marked.parse(scriptText);
+                scriptBody.innerHTML = formatAnalysisText(scriptText);
             } catch (error) {
                 console.error(error);
-                scriptBody.innerHTML = `<div class="text-destructive text-center p-4">대본 생성 중 오류가 발생했습니다.<br><span class="text-xs opacity-70">${error.message}</span></div>`;
+                scriptBody.innerHTML = `<div class="text-destructive text-center p-4">대본 생성 중 오류가 발생했습니다.<br><span class="text-xs opacity-70">${esc(error.message)}</span></div>`;
             }
         }
 
-        // --- Helpers ---
+        // =====================================================================
+        // Helpers
+        // =====================================================================
         function showLoading(isLoading) {
             if (isLoading) {
                 loadingSpinner.classList.remove('hidden');
                 emptyState.classList.add('hidden');
                 resultsGrid.classList.add('hidden');
+                resultInfo.classList.add('hidden');
+                loadMoreWrap.classList.add('hidden');
+                loadMoreWrap.classList.remove('flex');
             } else {
                 loadingSpinner.classList.add('hidden');
             }
         }
 
+        function showEmpty(message) {
+            lastQuery = null;
+            currentVideos = [];
+            resultsGrid.innerHTML = '';
+            resultsGrid.classList.add('hidden');
+            resultInfo.classList.add('hidden');
+            loadMoreWrap.classList.add('hidden');
+            loadMoreWrap.classList.remove('flex');
+            emptyState.classList.remove('hidden');
+            emptyState.querySelector('h2').innerText = message;
+        }
+
         function formatNumber(num) {
             if (num >= 100000000) return (num / 100000000).toFixed(1) + '억';
             if (num >= 10000) return (num / 10000).toFixed(1) + '만';
-            return num.toLocaleString();
+            return Number(num || 0).toLocaleString();
         }
 
+        // ISO 8601 (P1DT2H3M4S 같은 일 단위 포함)
         function parseDuration(duration) {
             if (!duration) return 0;
-            const match = duration.match(/PT(\d+H)?(\d+M)?(\d+S)?/);
+            const match = duration.match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
             if (!match) return 0;
-            const hours = (parseInt(match[1]) || 0);
-            const minutes = (parseInt(match[2]) || 0);
-            const seconds = (parseInt(match[3]) || 0);
-            return hours * 3600 + minutes * 60 + seconds;
+            const [, d, h, m, s] = match.map(x => parseInt(x) || 0);
+            return d * 86400 + h * 3600 + m * 60 + s;
         }
 
         function formatDuration(seconds) {
@@ -1342,59 +2196,85 @@
             modalLoading.classList.add('hidden');
             modalContent.innerHTML = html;
             modalContent.classList.remove('hidden');
+            lucide.createIcons();
         }
 
-        function showToast(message) {
+        let toastTimer = null;
+        function showToast(message, type = 'error') {
             toastMessage.innerText = message;
+            document.getElementById('toastIconError').classList.toggle('hidden', type !== 'error');
+            document.getElementById('toastIconInfo').classList.toggle('hidden', type === 'error');
             toast.classList.remove('translate-y-24', 'opacity-0');
-            setTimeout(() => {
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
                 toast.classList.add('translate-y-24', 'opacity-0');
-            }, 3000);
+            }, type === 'error' ? 4000 : 2500);
         }
 
         function formatAnalysisText(text) {
-            // Check if markdown library is available, otherwise simple formatting
-            if (typeof marked !== 'undefined') {
-                return marked.parse(text);
-            }
-            return text.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            if (typeof marked !== 'undefined') return marked.parse(text);
+            return esc(text).replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
         }
 
-        // --- Initialization ---
+        // =====================================================================
+        // Initialization
+        // =====================================================================
         document.addEventListener('DOMContentLoaded', () => {
-            // Manual Trigger Only: Filters set state, Search button triggers action.
-            setupToggleGroup('dateFilterGroup');
-            setupToggleGroup('durationFilterGroup');
-            // Region Filter Removed setupToggleGroup call
+            // Manual Trigger Only: 날짜/길이 필터는 선택 후 검색 버튼으로 적용
+            setupToggleGroup('dateFilterGroup', updatePendingHint);
+            setupToggleGroup('durationFilterGroup', updatePendingHint);
 
-            // Viral Filter is client-side/instant, but for consistency let's keep it manual too?
-            // "Press Search to apply selected options".
-            setupToggleGroup('viralFilterGroup', () => renderResults());
-
-            // Add Enter key support for search
-            searchInput.addEventListener('keypress', (e) => {
-                if (e.key === 'Enter') searchVideos();
+            // Region Mode: 전체 / 한국 / 글로벌 (저장 + 즉시 재조회, 캐시 있으면 API 0)
+            initRegionMode();
+            setupToggleGroup('regionFilterGroup', (mode) => {
+                storeSet(REGION_MODE_KEY, mode);
+                if (searchInput.value.trim()) searchVideos();
+                else fetchTrendingVideos(getModeTrendingRegion());
             });
 
-            // Close modal on outside click
+            // Viral Filter는 클라이언트 필터라 즉시 반영
+            setupToggleGroup('viralFilterGroup', () => renderResults());
+
+            searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.isComposing) searchVideos();
+            });
+
+            resultsGrid.addEventListener('click', handleResultsClick);
+
+            document.getElementById('blockedList').addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-unblock]');
+                if (btn) unblockChannel(btn.dataset.unblock);
+            });
+
             analysisModal.addEventListener('click', (e) => {
                 if (e.target === analysisModal) closeModal();
             });
 
-            // Add markdown support
-            const script = document.createElement('script');
-            script.src = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
-            document.head.appendChild(script);
+            const settingsModal = document.getElementById('settingsModal');
+            settingsModal.addEventListener('click', (e) => {
+                if (e.target === settingsModal) closeSettings();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape') return;
+                if (!settingsModal.classList.contains('hidden')) closeSettings();
+                if (!analysisModal.classList.contains('hidden')) closeModal();
+            });
 
-            // Load Settings (Keys)
             loadSettings();
-
-
+            setupContentFilterInputs();
+            renderBlockedList();
+            updateFavButton();
+            updateQuotaInfo();
 
             lucide.createIcons();
 
-            // Auto-load Korea Trending on page load
-            fetchTrendingVideos();
+            // 첫 화면: 현재 모드의 급상승 (30분 내 재방문이면 캐시 → API 0)
+            // 이전 전용 창(?migrate=1)은 API 를 쓰지 않음
+            if (new URLSearchParams(location.search).get('migrate') !== '1') {
+                fetchTrendingVideos(getModeTrendingRegion());
+            }
+
+            syncMigrateFromFile();
         });
 
     </script>
