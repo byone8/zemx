@@ -5,6 +5,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZEMX</title>
+    <link rel="icon" href="icons/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#0f0f0f">
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 버전 고정: @latest 는 아이콘 이름 변경 등으로 갑자기 깨질 수 있음 -->
     <script src="https://unpkg.com/lucide@1.61.0/dist/umd/lucide.min.js"></script>
@@ -294,7 +299,7 @@
             <div class="flex flex-col md:flex-row items-center justify-between gap-6 mb-1">
                 <a href="#" onclick="event.preventDefault(); fetchTrendingVideos(getModeTrendingRegion());"
                     class="flex items-center space-x-2.5 min-w-max group">
-                    <img src="https://i.imgur.com/YwBNNLd.png"
+                    <img src="icons/logo.png"
                         class="h-8 w-auto opacity-80 group-hover:opacity-50 transition-opacity" alt="ZEMX Logo">
                     <span
                         class="inline-block font-bold text-2xl tracking-wider text-white/80 group-hover:text-white/50 transition-colors">ZEMX</span>
